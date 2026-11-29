@@ -312,6 +312,7 @@ $authored = [
 	, 'ridgeBearing' => 38.
 	, 'coastWidth' => 3200.
 	, 'coastBearing' => 77.
+	, 'coastOffset' => 732.5
 	, 'detailShape' => .85
 	, 'gullyDepth' => 3.5
 	, 'gullySpacing' => 96.
@@ -364,6 +365,37 @@ foreach(['coast','painted-badlands','canyon','fork'] as $name)
 		, 'perm' => $perm
 		, 'origins' => $name === 'fork' ? TerrainPhonics\JoinedTerrain::origins(32768, 2) : null
 	];
+}
+
+// Check the eight scenery neighbors, their shared edges and distant tangential continuations on the GPU.
+foreach([0., 37.] as $angle)
+{
+	$recipe = new Recipe(['worldSize' => 8192, 'coastBearing' => $angle, 'coastOffset' => 512.,
+		'heightScale' => 0., 'detailAmplitude' => 0., 'coastWidth' => 1800.] + Recipe::showcase('coast'));
+	$r = $recipe->values();
+	$noise = new Noise($r['seed']);
+	$a = deg2rad($angle + $r['domainRotation']);
+	$samples = [];
+	$smooth = static function(float $fraction): float {
+		$t = max(0., min(1., $fraction));
+		return $t*$t*(3.-2.*$t);
+	};
+	foreach([-64000,-7000,-5120,-4112,0,4080,5120,7000,64000] as $x)
+	foreach([-7000,-5120,-4096,0,512,4096,5120,7000] as $z) {
+		$row = [];
+		for($i=0; $i<32; $i++) {
+			$at=$x+$i;
+			$edgeX=$smooth((abs($at)-4096.)/$r['transitionWidth']);
+			$edgeZ=$smooth((abs($z)-4096.)/$r['transitionWidth']);
+			$b=$noise->sample(31.+.0005*$at,7.+.0005*$z)[0];
+			$inland=($at*cos($a)+$z*sin($a)-512.)/1800.+.45*$b;
+			$ocean=$smooth((-$inland-.15)/1.05);
+			$land=$smooth(($inland-.15)/1.05);
+			$row[]=(1.-(1.-$edgeX)*(1.-$edgeZ))*(($land*(16.+8.*$b)) - $ocean*(100.+45.*abs($b)));
+		}
+		$samples[]=[$x,$z,$row];
+	}
+	$cases[]=['recipe'=>$r,'perm'=>$noise->permutation(),'axes'=>[Recipe::axes($r)],'samples'=>$samples];
 }
 
 echo json_encode($cases, JSON_THROW_ON_ERROR);

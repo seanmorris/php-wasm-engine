@@ -70,7 +70,13 @@ test((advanced ? 'Authored terrain: ' : '')+(joined
 			gl.uniform4f(loc('uRegion'), 16384, 0, 1, 0);
 
 			return cases.map(({recipe: r,perm,samples,atlas,origins,axes}) => {
-				gl.uniform4f(loc('uRegion'), r.worldSize / 2, 0, 1, 0);
+				const coast = r.surround === 'coastline';
+				gl.uniform4f(loc('uRegion'), r.worldSize / 2, coast ? 4 : 0, r.transitionWidth, r.waterLevel);
+				if(coast) {
+					const angle = (r.domainRotation + r.coastBearing)*Math.PI/180;
+					gl.uniform4f(loc('uShore'), Math.cos(angle), Math.sin(angle),
+						Math.cos(angle)*r.noiseOffsetX + Math.sin(angle)*r.noiseOffsetZ - (r.coastOffset ?? 0), r.coastWidth);
+				}
 
 				if(atlas)
 				{
@@ -124,6 +130,7 @@ test((advanced ? 'Authored terrain: ' : '')+(joined
 					{
 
 						const opt = name => loc(name + 'Set' + (r.join ? '[' + i + ']' : ''));
+						gl.uniform1f(opt('uCoastShift'), (form.coastOffset ?? 0) / form.coastWidth);
 						gl.uniform4fv(opt('uMacroAxes'), axes[i].macro);
 						gl.uniform4fv(opt('uDetailCoast'), [...axes[i].rotation,...axes[i].coast]);
 						gl.uniform1f(opt('uDetailShape'), form.detailShape);
@@ -212,7 +219,7 @@ test((advanced ? 'Authored terrain: ' : '')+(joined
 					? '\n#define JOINED_TERRAIN'
 					: ''
 				) + (advanced
-					? '\n#define FORM_AXES\n#define COAST_PROFILE\n#define DETAIL_SHAPE\n#define GULLY_CUT'
+					? '\n#define FORM_AXES\n#define COAST_PROFILE\n#define DETAIL_SHAPE\n#define GULLY_CUT' + (joined ? '' : '\n#define COAST_SURROUND')
 					: ''
 				)
 			)
