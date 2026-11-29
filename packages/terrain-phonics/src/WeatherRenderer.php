@@ -117,8 +117,12 @@ final class WeatherRenderer
 		$this->ground = $weather->ground($time);
 		$flying = $ground !== null ? Fireworks::flying($weather, $time) : [];
 
+		$event = $weather->finale();
+		$salute = $ground && $event && $time < $event[0] + Fireworks::FINALE_LIFE
+			? Fireworks::finale($event[0], $time, $event[5]) : [];
+
 		$this->active = $c['coverage'] > 0 || ($c['kind'] !== 'none' && $c['intensity'] > 0) || max($this->ground) > 0.
-			|| $flying;
+			|| $flying || $salute;
 
 		$this->strikes = $this->light = $this->next = $this->shells = [];
 		$this->exposure = $exposure;
@@ -134,6 +138,7 @@ final class WeatherRenderer
 		if($ground !== null && $c['coverage'] > 0 && ($c['lightning'] > 0 || $weather->called()))
 		$this->storm($weather, $ground, $eye, $forward);
 
+		if($salute) $this->placeShells($salute, [$event[1],$event[3]], $event[2], $event[4]);
 		if($flying) $this->show($ground, $flying);
 
 		if(!$this->texture && $c['coverage'] > 0)
@@ -291,17 +296,22 @@ final class WeatherRenderer
 				: max($this->sea, $ground->meshHeight($x, $z, INF));
 		}
 
-		$size = $c['fireworkSize'] / 100.;
+		$this->placeShells($flying, $site, $this->siteHeight, $c['fireworkHeight']);
+	}
+
+	private function placeShells(array $flying, array $site, float $height, float $rise): void
+	{
+		$size = $this->controls['fireworkSize'] / 100.;
 		$brightest = $soonest = null;
 
 		foreach($flying as [$seed, $age])
 		{
 			$look = Fireworks::shell($seed);
-			$from = [$site[0] + $look['aside'][0], $this->siteHeight, $site[1] + $look['aside'][1]];
+			$from = [$site[0] + $look['aside'][0], $height, $site[1] + $look['aside'][1]];
 			// A shell drifts a little farther from the site as it climbs.
 			$burst = [
 				$from[0] + .4 * $look['aside'][0]
-				, $this->siteHeight + $c['fireworkHeight'] * $look['height']
+				, $height + $rise * $look['height']
 				, $from[2] + .4 * $look['aside'][1]
 			];
 

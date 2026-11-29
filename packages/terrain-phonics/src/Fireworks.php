@@ -11,6 +11,22 @@ namespace TerrainPhonics;
  */
 final class Fireworks
 {
+	/** Seconds between the first and last launch in a short, one-shot display. */
+	public const FINALE = 5.6;
+	public const FINALE_LIFE = self::FINALE + self::CLIMB + self::BURN;
+
+	/** Finite, clock-driven shells from a single event. Their tails expire independently. */
+	public static function finale(float $start, float $time, int $seed): array
+	{
+		$shells = [];
+		foreach([0., .65, 1.45, 2.5, 3.65, 4.7, 5.15, self::FINALE] as $i => $delay) {
+			$age = $time - $start - $delay;
+			if($age >= 0. && $age < self::CLIMB + self::BURN)
+				$shells[] = [crc32(pack('VC', $seed, $i)) & 0xFFFFFF, $age];
+		}
+		return $shells;
+	}
+
 	/** Kinds of burst: a round ball, a ball with tails, a drooping willow, a flat ring, a palm and a crackling ball. */
 	public const PEONY = 0, CHRYSANTHEMUM = 1, WILLOW = 2, RING = 3, PALM = 4, CRACKLE = 5;
 	/** Longest a shell climbs and longest its stars burn, in seconds. A shell is gone after their sum. */

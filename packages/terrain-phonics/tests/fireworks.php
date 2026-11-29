@@ -157,4 +157,24 @@ $loaded->restore($old, 0.);
 expectFireworks($loaded->controls()['fireworks'] === 0, 'A save from before fireworks has no show');
 expectFireworks($loaded->controls()['fireworkHeight'] === 200, 'A save from before fireworks takes the default height');
 
+// A journey finish is a finite show at a world-space site. Seeking it preserves both the shells and their ages.
+$finish = new Weather;
+$finish->startFinale(10., 1300., 72., -314., 160.);
+$event = $finish->finale();
+$shells = Fireworks::finale($event[0], 13., $event[5]);
+expectFireworks(count($shells) === 4 && $finish->controls()['fireworks'] === 0, 'The finish fires its own volley');
+expectFireworks(Fireworks::finale(10., 9., $event[5]) === [], 'No early finish shells');
+expectFireworks($finish->moving(13., 12.9), 'A finish display draws frames');
+$saved = $finish->snapshot(13.);
+$copy = new Weather;
+$copy->restore($saved, 130.);
+$moved = $copy->finale();
+expectFireworks(Fireworks::finale($moved[0], 130., $moved[5]) === $shells, 'A seek keeps the same volley');
+$copy->translate(100., -80., 130.);
+expectFireworks($copy->finale()[1] === 1400. && $copy->finale()[3] === -394., 'The show follows an origin change');
+expectFireworks(!Weather::valid(['finale'=>[10.,0.,0.,0.,160.,-1]] + $saved), 'A corrupt display seed is refused');
+$end = 10. + Fireworks::FINALE_LIFE;
+expectFireworks(!$finish->moving($end + .1, $end) && !isset($finish->snapshot($end)['finale']), 'Spent fireworks go idle');
+expectFireworks(Fireworks::finale(10., $end + .01, $event[5]) === [], 'The last tail expires');
+
 echo "Fireworks: $checks checks passed.\n";

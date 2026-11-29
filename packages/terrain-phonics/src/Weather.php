@@ -94,6 +94,25 @@ final class Weather
 	private array $called = [];
 	/** One firework shell fired by hand: when it left the ground and its seed. */
 	private array $fired = [];
+	/** A finite display independent of the editable weather show: time, world XYZ, burst rise, shell seed. */
+	private array $finale = [];
+
+	public function finale(): array { return $this->finale; }
+
+	public function startFinale(float $time, float $x, float $y, float $z, float $rise): void
+	{
+		$event = [$time,$x,$y,$z,$rise,crc32(pack('e',$time)) & 0xFFFFFF];
+		if(!self::validFinale($event)) throw new \InvalidArgumentException('Invalid fireworks display.');
+		$this->finale = $event;
+	}
+
+	private static function validFinale(mixed $event): bool
+	{
+		if(!is_array($event) || !array_is_list($event) || count($event) !== 6) return false;
+		foreach($event as $value)
+			if((!is_int($value) && !is_float($value)) || !is_finite($value) || abs($value) > 1e12) return false;
+		return $event[4] > 0. && is_int($event[5]) && $event[5] >= 0 && $event[5] < (1 << 24);
+	}
 
 	/**
 	 * Validate and normalize editable weather controls.
@@ -190,7 +209,8 @@ final class Weather
 			, 'time' => $time ?? $this->start
 			, 'ground' => $time === null ? [$this->wet,$this->snow] : $this->ground($time)
 			, 'offset' => $time === null ? [$this->x,$this->z] : $this->offset($time)
-		] + $strike + $shell;
+		] + $strike + $shell + ($this->finale && ($time ?? $this->start) < $this->finale[0] + Fireworks::FINALE_LIFE
+			? ['finale'=>$this->finale] : []);
 	}
 
 	/**
@@ -225,6 +245,8 @@ final class Weather
 			if((!is_int($n) && !is_float($n)) || !is_finite($n) || abs($n) > 1e12)
 			return false;
 		}
+
+		if(isset($s['finale']) && !self::validFinale($s['finale'])) return false;
 
 		if(isset($s['shell']))
 		{
@@ -261,6 +283,9 @@ final class Weather
 			[$x, $z, $began, $seed] = $s['strike'];
 			$this->called = [(float)$x, (float)$z, $began + $this->start - $s['time'], (int)$seed];
 		}
+
+		$this->finale = $s['finale'] ?? [];
+		if($this->finale) $this->finale[0] += $this->start - $s['time'];
 
 		$this->fired = isset($s['shell']) ? [$s['shell'][0] + $this->start - $s['time'], (int)$s['shell'][1]] : [];
 	}
@@ -392,6 +417,10 @@ final class Weather
 		$this->x = fmod($this->x + $x, 65536.);
 		$this->z = fmod($this->z + $z, 65536.);
 
+		if($this->finale) {
+			$this->finale[1] += $x;
+			$this->finale[3] += $z;
+		}
 		if($this->called) [$this->called[0], $this->called[1]] = [$this->called[0] + $x, $this->called[1] + $z];
 	}
 
@@ -419,6 +448,7 @@ final class Weather
 			|| ($this->controls['coverage'] > 0 && $this->controls['lightning'] > 0)
 			|| $this->controls['fireworks'] > 0
 			|| $shell
+			|| ($this->finale && $time >= $this->finale[0] && $previous < $this->finale[0] + Fireworks::FINALE_LIFE)
 			|| $strike
 			|| (($this->wet > 0. || $this->snow > 0.) && $this->ground($time) !== $this->ground($previous));
 	}
