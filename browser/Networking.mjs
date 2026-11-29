@@ -4,6 +4,7 @@ export {InMemoryLobbyHub, InMemoryLobbyProvider} from './network/InMemoryLobbyPr
 export {LobbyController} from './network/LobbyController.mjs';
 export {LobbyOverlay} from './network/LobbyOverlay.mjs';
 export {GameLauncher} from './launcher/GameLauncher.mjs';
+
 export {
 	authorizeWithPopup
 	, oauthPopupReturnUrl
@@ -11,8 +12,10 @@ export {
 	, OAUTH_POPUP_PARAMETER
 	, relayOAuthPopup
 } from './network/OAuthPopup.mjs';
+
 export {NetworkBridge} from './network/NetworkBridge.mjs';
 export {NetworkSession} from './network/NetworkSession.mjs';
+
 export {
 	decodeJsonPayload
 	, decodePacket
@@ -22,14 +25,17 @@ export {
 	, PROTOCOL_VERSION
 	, SequenceWindow
 } from './network/Protocol.mjs';
+
 export {ResourceNegotiator} from './network/ResourceNegotiator.mjs';
 export {ServiceRegistry} from './network/ServiceRegistry.mjs';
+
 export {
 	canonicalJson
 	, ContentManifest
 	, MatchDescriptor
 	, matrixConfiguration
 	, PeerId
+
 	, ResourceCandidate
 	, ResourceRequirement
 	, ResourceResolution

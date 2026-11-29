@@ -152,6 +152,7 @@ export class ResourceNegotiator
 				, url: sourceUrl
 				, integrity
 				, bytes: bytes.byteLength
+
 				, role: metadata.role ?? this.roles(slotId)[0] ?? 'data'
 				, adapter: metadata.adapter ?? ''
 				, order: metadata.order ?? 0
@@ -197,6 +198,7 @@ export class ResourceNegotiator
 		{
 			filename = String(source.name || this.requirementNames(requirement)[0] || `${slotId}.bin`);
 			displayUrl = `local:${filename}`;
+
 			bytes = new Uint8Array(await source.arrayBuffer());
 			sourceUrl = displayUrl;
 		}
@@ -221,6 +223,7 @@ export class ResourceNegotiator
 			, source
 			, filename
 			, displayUrl
+
 			, integrity
 			, bytes: bytes.byteLength
 			, candidate: inspected.candidate
@@ -252,6 +255,7 @@ export class ResourceNegotiator
 			slot: slotId
 			, integrity
 			, bytes: acquired.bytes.byteLength
+
 			, role
 			, adapter: metadata.adapter ?? ''
 			, order: metadata.order ?? 0
@@ -450,9 +454,9 @@ export class ResourceNegotiator
 			}
 			else
 			{
-				if(requirement.candidates.length
-					&& !requirement.candidates.some(candidate => candidate.id === peer.candidate)
-				)
+				const candidates = requirement.candidates;
+
+				if(candidates.length && !candidates.some(candidate => candidate.id === peer.candidate))
 				throw new NetworkError('resource_profile', `Peer used an unsupported candidate for slot ${local.slot}`);
 
 				if(peer.integrity === local.integrity && peer.bytes !== local.bytes)
@@ -555,6 +559,7 @@ export class ResourceNegotiator
 						, url: value.sourceUrl
 						, sourceUrl: value.sourceUrl
 						, ...(value.offer.url ? {offerUrl: value.offer.url} : {})
+
 						, integrity: value.resolution.integrity
 						, bytes: value.resolution.bytes
 						, negotiated: true
@@ -873,6 +878,7 @@ export class ResourceNegotiator
 				, role: details.role
 				, filename: details.filename
 				, sourceUrl: details.sourceUrl
+
 				, requirement: structuredClone(requirement)
 			});
 		}
@@ -941,6 +947,7 @@ export class ResourceNegotiator
 			, integrity
 			, bytes
 			, order: offer.order
+
 			, candidate: inspected.candidate
 			, profile: inspected.profile
 		});

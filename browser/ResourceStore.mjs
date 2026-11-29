@@ -112,6 +112,7 @@ export class ResourceStore
 								if(current.controller.signal.aborted || attempt >= retries)
 								{
 									current.failed = true;
+
 									throw new Error(`Resource ${key}: ${error.message}`, {cause: error});
 								}
 							}
@@ -151,6 +152,7 @@ export class ResourceStore
 						catch(error)
 						{
 							entry.failed = true;
+
 							throw error;
 						}
 					}

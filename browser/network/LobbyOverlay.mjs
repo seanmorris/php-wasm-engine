@@ -4,6 +4,7 @@ import {
 	, DisplayNames
 	, StatusLine
 	, Ticker
+
 	, button
 	, copyText
 	, node
@@ -35,12 +36,14 @@ const STATUS = {
 	, available: ['Connected', 'ok']
 	, inviting: ['Invite sent', 'ok']
 	, invited: ['You have an invite', 'ok']
+
 	, negotiating: ['Connecting to player…', 'busy']
 	, connected: ['Checking files…', 'busy']
 	, loading: ['Checking files…', 'busy']
 	, ready: ['Ready', 'ok']
 	, starting: ['Starting…', 'busy']
 	, playing: ['Playing', 'ok']
+
 	, 'signing-out': ['Signing out…', 'busy']
 	, failed: ['Connection failed', 'error']
 	, closed: ['Closed', null]
@@ -53,10 +56,12 @@ const progressText = (type, detail) => ({
 		: detail.code === 'M_LIMIT_EXCEEDED'
 			? 'Matrix is rate-limiting messages. Retrying…'
 			: 'Connection interrupted. Retrying…'
+
 	, invitestatus: {
 		admitted: 'Your friend opened the link. Connecting…'
 		, closed: detail.reason ?? 'Invitation closed'
 	}[detail.state] ?? null
+
 	, cleanupstatus: {
 		cleaning: 'Closing the invitation…'
 		, pending: 'Still closing the invitation…'
@@ -273,6 +278,7 @@ export class LobbyOverlay
 		this.frame = frame;
 		this.world = world;
 		this.configuration = configuration;
+
 		this.abort = new AbortController;
 		this.signal = signal ? AbortSignal.any([signal, this.abort.signal]) : this.abort.signal;
 		this.previousFocus = null;
@@ -280,6 +286,7 @@ export class LobbyOverlay
 		this.snapshot = controller.snapshot();
 		this.invitedPeer = null;
 		this.ticker = new Ticker(() => this.renderCountdowns());
+
 		this.releaseTheme = useOverlayTheme();
 		this.build();
 		this.install();

@@ -215,6 +215,7 @@ export class SessionAssets
 
 				if(entry.state !== true) throw new Error(entry.state ?? 'Canceled resource');
 			}
+
 			, progress: () => ({
 				total: owned.size
 				, ready: [...owned].filter(url => this.entries.get(url)?.state === true).length

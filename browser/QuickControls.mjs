@@ -120,6 +120,7 @@ export class QuickControls
 		this.fullscreenButton.title = label;
 		this.fullscreenButton.hidden = !available;
 		this.fullscreenButton.disabled = busy;
+
 		this.error.textContent = error;
 		this.error.hidden = !error;
 	}

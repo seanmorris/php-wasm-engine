@@ -118,6 +118,7 @@ export class DomTexture
 		this.title = '';
 		this.html = '';
 		this.headerHint = '';
+
 		this.scroll = 0;
 		this.targetScroll = 0;
 		this.scrollTime = 0;
@@ -125,12 +126,14 @@ export class DomTexture
 		this.contentHeight = 0;
 		this.viewportHeight = 0;
 		this.layout = null;
+
 		this.contentImage = null;
 		this.overlayImage = null;
 		this.pendingImages = null;
 		this.tiles = [];
 		this.resources = null;
 		this.overlayUploaded = false;
+
 		this.dirty = false;
 		this.revision = 0;
 		this.rasterizing = false;
@@ -196,12 +199,14 @@ export class DomTexture
 		this.title = String(title || 'Information');
 		this.html = String(html || '');
 		this.headerHint = String(headerHint || '');
+
 		this.scroll = 0;
 		this.targetScroll = 0;
 		this.scrollTime = 0;
 		this.contentWidth = this.contentHeight = 0;
 		this.viewportHeight = 0;
 		this.layout = null;
+
 		this.contentImage = this.overlayImage = this.pendingImages = null;
 		this.tiles = [];
 		this.overlayUploaded = false;
@@ -217,11 +222,13 @@ export class DomTexture
 		this.opened = false;
 		this.surface = false;
 		this.title = this.html = this.headerHint = '';
+
 		this.contentImage = this.overlayImage = this.pendingImages = null;
 		this.tiles = [];
 		this.layout = null;
 		this.scroll = this.targetScroll = this.contentWidth = this.contentHeight = this.viewportHeight = 0;
 		this.scrollTime = 0;
+
 		this.overlayUploaded = false;
 		this.dirty = false;
 		this.revision++;
@@ -270,12 +277,14 @@ export class DomTexture
 			open: this.opened
 			, surface: this.surface
 			, ready: this.opened && this.tiles.length > 0 && this.overlayUploaded
+
 			, scroll: this.scroll
 			, targetScroll: this.targetScroll
 			, maxScroll: this.maxScroll()
 			, contentWidth: this.contentWidth
 			, contentHeight: this.contentHeight
 			, viewportHeight: this.viewportHeight
+
 			, uploads: this.uploads
 			, draws: this.draws
 			, error: this.error
@@ -321,9 +330,11 @@ export class DomTexture
 			gl.disable(gl.CULL_FACE);
 			gl.disable(gl.SCISSOR_TEST);
 			gl.depthMask(false);
+
 			gl.enable(gl.BLEND);
 			gl.blendEquationSeparate(gl.FUNC_ADD, gl.FUNC_ADD);
 			gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
 			gl.useProgram(resources.program);
 			gl.bindVertexArray(resources.vao);
 			gl.activeTexture(gl.TEXTURE0);
@@ -344,6 +355,7 @@ export class DomTexture
 
 			this.drawTexture(resources.overlay, 0, 0, layout.width, layout.height);
 			this.drawTiles(layout);
+
 			this.draws++;
 		}
 		catch(error)
@@ -395,12 +407,14 @@ export class DomTexture
 			width
 			, height
 			, margin: 0
+
 			, panelWidth: width
 			, panelHeight: height
 			, panelX: 0
 			, panelY: 0
 			, headerHeight: 0
 			, footerHeight: 0
+
 			, contentWidth: width
 			, contentHeight: height
 			, contentX: 0
@@ -425,6 +439,7 @@ export class DomTexture
 			, panelHeight
 			, panelX
 			, panelY
+
 			, headerHeight
 			, footerHeight
 			, contentWidth
@@ -467,6 +482,7 @@ export class DomTexture
 		}
 		catch(error)
 		{
+			// A failed decode from a superseded layout must not replace the current error state.
 			if(revision === this.revision)
 			{
 				this.error = error instanceof Error ? error.message : String(error);
@@ -591,15 +607,15 @@ export class DomTexture
 			.height}" viewBox="0 0 ${layout.width} ${layout
 				.height}"><rect width="100%" height="100%" fill="#fff"/></svg>`;
 
+		const hint = this.headerHint
+			? `<span style="opacity:.72;font-size:12px;font-weight:500">${escapeXml(this.headerHint)}</span>`
+			: '';
+
 		const body = `<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:${layout.width}px;height:${layout.height}px;background:rgba(0,0,0,.58);font-family:system-ui,sans-serif;">
 	<div style="position:absolute;left:${layout.panelX}px;top:${layout.panelY}px;width:${layout.panelWidth}px;height:${layout.panelHeight}px;border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 12px 45px rgba(0,0,0,.48);display:flex;flex-direction:column;">
 		<div style="height:${layout.headerHeight}px;flex:0 0 ${layout.headerHeight}px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:#1c2638;color:#f7f9ff;font-weight:700;font-size:15px;"><span>${escapeXml(
 			this.title
-		)}</span>${this.headerHint
-			? `<span style="opacity:.72;font-size:12px;font-weight:500">${escapeXml(
-				this.headerHint
-			)}</span>`
-			: ''}</div>
+		)}</span>${hint}</div>
 		<div style="height:${layout.contentHeight + 24}px;flex:0 0 ${layout.contentHeight + 24}px;box-sizing:border-box;padding:12px 16px;background:#fff;"></div>
 		<div style="height:${layout.footerHeight}px;flex:0 0 ${layout.footerHeight}px;display:flex;align-items:center;padding:0 14px;background:#edf1f7;color:#39465a;font-size:11px;">↑↓ / wheel scroll · PgUp/PgDn page · Home/End</div>
 	</div>
@@ -770,11 +786,13 @@ void main() { color = texture(source, uv); }`
 			activeTexture
 			, activeBinding
 			, texture0
+
 			, program: gl.getParameter(gl.CURRENT_PROGRAM)
 			, vao: gl.getParameter(gl.VERTEX_ARRAY_BINDING)
 			, readFramebuffer: gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)
 			, drawFramebuffer: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)
 			, viewport: gl.getParameter(gl.VIEWPORT)
+
 			, blend: gl.isEnabled(gl.BLEND)
 			, depth: gl.isEnabled(gl.DEPTH_TEST)
 			, cull: gl.isEnabled(gl.CULL_FACE)
@@ -782,6 +800,7 @@ void main() { color = texture(source, uv); }`
 			, scissorBox: gl.getParameter(gl.SCISSOR_BOX)
 			, depthMask: gl.getParameter(gl.DEPTH_WRITEMASK)
 			, unpackFlipY: gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL)
+
 			, blendSourceRgb: gl.getParameter(gl.BLEND_SRC_RGB)
 			, blendDestinationRgb: gl.getParameter(gl.BLEND_DST_RGB)
 			, blendSourceAlpha: gl.getParameter(gl.BLEND_SRC_ALPHA)
@@ -800,6 +819,7 @@ void main() { color = texture(source, uv); }`
 		gl.viewport(...state.viewport);
 		gl.useProgram(state.program);
 		gl.bindVertexArray(state.vao);
+
 		gl.depthMask(state.depthMask);
 		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, state.unpackFlipY);
 		gl.scissor(...state.scissorBox);

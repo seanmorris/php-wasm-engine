@@ -44,6 +44,7 @@ export class SamplePlayer
 		this.module = module;
 		this.assets = assets;
 		this.packageUrl = packageUrl;
+
 		this.muted = Boolean(options.muted);
 		this.contextFactory = options.contextFactory ?? (() => new AudioContext);
 		this.context = null;

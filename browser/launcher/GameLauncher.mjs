@@ -113,12 +113,14 @@ export class GameLauncher
 		this.world = world;
 		this.prepareLocal = prepareLocal;
 		this.openNetwork = openNetwork;
+
 		this.abort = new AbortController;
 		this.signal = signal ? AbortSignal.any([signal, this.abort.signal]) : this.abort.signal;
 		this.resourceEntries = new Map;
 		this.dragged = null;
 		this.previousFocus = null;
 		this.local = false;
+
 		this.releaseTheme = useOverlayTheme();
 		this.#build();
 		this.#install();
@@ -181,6 +183,7 @@ export class GameLauncher
 		const input = element('input', {type: 'file'});
 		label.append(input);
 		body.append(label);
+
 		const footer = element('footer', {class: 'phonics-modal-actions'});
 		const cancel = element('button', {type: 'button', class: 'is-quiet'}, 'Cancel invitation');
 		const choose = element('button', {type: 'button', class: 'phonics-modal-primary'}, 'Use file');
@@ -274,6 +277,7 @@ export class GameLauncher
 		body.append(this.#buildSettings());
 		this.status = element('output', {'class': 'phonics-modal-output', 'aria-live': 'polite'});
 		body.append(this.status);
+
 		const actions = element('footer', {'class': 'phonics-modal-actions'});
 		this.cancelButton = element('button', {type: 'button', class: 'is-quiet'}, 'Cancel');
 		this.onlineButton = element('button', {type: 'button'}, 'Play online');
@@ -453,8 +457,9 @@ export class GameLauncher
 	#seedDefaults()
 	{
 		for(const [id, {slot}] of this.resourceInputs)
-		if(slot.defaultUrl)
 		{
+			if(!slot.defaultUrl) continue;
+
 			this.resourceEntries.get(id).push({
 				id: selectionId()
 				, source: slot.defaultUrl
@@ -685,14 +690,14 @@ export class GameLauncher
 			position++;
 		}
 
+		const slotPosition = ([id]) => positions.get(id) ?? Number.MAX_SAFE_INTEGER;
+
 		return Object.entries(this.world.resourceSlots ?? {})
 			.filter(([, slot]) => slot.authority !== 'world')
 			.map((entry, declaration) => ({entry, declaration}))
 			.sort(
-				(left, right) => (positions.get(left.entry[0])
-					?? Number.MAX_SAFE_INTEGER
-				) - (positions.get(right.entry[0]) ?? Number.MAX_SAFE_INTEGER)
-						|| left.declaration - right.declaration
+				(left, right) => slotPosition(left.entry) - slotPosition(right.entry)
+					|| left.declaration - right.declaration
 			)
 			.map(value => value.entry);
 	}
@@ -785,6 +790,7 @@ export class GameLauncher
 		{
 			this.primary.disabled = false;
 			this.onlineButton.disabled = false;
+
 			this.dialog.setAttribute('aria-busy', 'false');
 		}
 	}
@@ -793,7 +799,9 @@ export class GameLauncher
 	{
 		try
 		{
-			return decodeURIComponent(new URL(value, this.world.sourceUrl).pathname.split('/').pop());
+			const {pathname} = new URL(value, this.world.sourceUrl);
+
+			return decodeURIComponent(pathname.split('/').pop());
 		}
 		catch
 		{

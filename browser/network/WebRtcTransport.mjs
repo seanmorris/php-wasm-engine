@@ -287,11 +287,13 @@ export class WebRtcTransport extends EventTarget
 			, polite = false
 			, sendSignal
 			, signal
+
 			, timeout = 20_000
 			, refreshIceServers = null
 			, recoveryDelay = 3000
 			, recoveryRetry = 10_000
 			, recoveryTimeout = 30_000
+
 			, maximumPacketBytes = 1024 * 1024
 			, maximumBufferedBytes = 4 * 1024 * 1024
 		} = {}
@@ -307,6 +309,7 @@ export class WebRtcTransport extends EventTarget
 		this.recoveryDelay = recoveryDelay;
 		this.recoveryRetry = recoveryRetry;
 		this.recoveryTimeout = recoveryTimeout;
+
 		this.generation = 0;
 		this.completedGeneration = 0;
 		this.recovering = false;
@@ -314,6 +317,7 @@ export class WebRtcTransport extends EventTarget
 		this.timeout = timeout;
 		this.maximumPacketBytes = maximumPacketBytes;
 		this.maximumBufferedBytes = maximumBufferedBytes;
+
 		this.controller = new AbortController;
 		this.signal = signal ? AbortSignal.any([signal, this.controller.signal]) : this.controller.signal;
 		this.pc = new PeerConnection({iceServers, iceTransportPolicy});
@@ -321,12 +325,14 @@ export class WebRtcTransport extends EventTarget
 		this.pendingCandidates = [];
 		this.futureCandidates = new Map;
 		this.remoteGeneration = -1;
+
 		this.makingOffer = false;
 		this.ignoreOffer = false;
 		this.settingRemoteAnswer = false;
 		this.applyingRemoteDescription = false;
 		this.started = false;
 		this.closed = false;
+
 		this.droppedRealtime = 0;
 		this.sentBytes = 0;
 		this.receivedBytes = 0;
@@ -386,10 +392,12 @@ export class WebRtcTransport extends EventTarget
 		{
 			if(message?.recovery)
 			{
-				if(message.recovery === 'request' && this.initiator && Number.isSafeInteger(message.generation)
+				if(!Number.isSafeInteger(message.generation)) return;
+
+				if(message.recovery === 'request' && this.initiator
 					&& message.generation >= this.completedGeneration
 				) this.beginRecovery(true);
-				else if(message.recovery === 'pause' && !this.initiator && Number.isSafeInteger(message.generation)
+				else if(message.recovery === 'pause' && !this.initiator
 					&& message.generation > this.completedGeneration
 				){
 					if(message.generation > this.generation) this.adoptGeneration(message.generation);
@@ -550,6 +558,7 @@ export class WebRtcTransport extends EventTarget
 			, signalingState: this.pc.signalingState
 			, controlState: this.channels.get('control')?.readyState ?? 'missing'
 			, realtimeState: this.channels.get('realtime')?.readyState ?? 'missing'
+
 			, bufferedBytes: [...this.channels.values()].reduce((sum, channel) => sum + channel.bufferedAmount, 0)
 			, pendingCandidates: this.pendingCandidates.length
 			, droppedRealtime: this.droppedRealtime
@@ -600,6 +609,7 @@ export class WebRtcTransport extends EventTarget
 			try
 			{
 				this.makingOffer = true;
+
 				await this.pc.setLocalDescription();
 				await this.transmitSignal({description: this.pc.localDescription});
 			}
@@ -609,6 +619,7 @@ export class WebRtcTransport extends EventTarget
 			}
 			finally
 			{
+				// Incoming descriptions use this flag to detect colliding offers, including after a signaling failure.
 				this.makingOffer = false;
 			}
 		};
@@ -803,6 +814,7 @@ export class WebRtcTransport extends EventTarget
 		}
 		catch(error)
 		{
+			// Check after the await because the remote offer can collide while the browser applies a candidate.
 			if(!this.ignoreOffer) throw error;
 		}
 	}

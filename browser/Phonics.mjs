@@ -2,6 +2,7 @@ import {ResourceStore} from './ResourceStore.mjs';
 import {PackageGraph} from './PackageGraph.mjs';
 import {ArchiveResources} from './ArchiveResources.mjs';
 import {LoadProgress} from './LoadProgress.mjs';
+
 import {GameShell} from './GameShell.mjs';
 import {optimizeCanvasContexts} from './GlesPrograms.mjs';
 import {QuickControls} from './QuickControls.mjs';

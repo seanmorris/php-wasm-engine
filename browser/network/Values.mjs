@@ -278,6 +278,7 @@ export class ResourceRequirement
 			id
 			, label = ''
 			, names = []
+
 			, inspector
 			, equivalence = 'integrity'
 			, criteria = {}
@@ -308,6 +309,7 @@ export class ResourceRequirement
 			id: identity(id, 'ResourceRequirement.id')
 			, label: String(label || id)
 			, names: stringList(names, 'ResourceRequirement.names')
+
 			, inspector: requiredString(inspector, 'ResourceRequirement.inspector')
 			, equivalence
 			, criteria: plainObject(criteria, 'ResourceRequirement.criteria')
@@ -384,6 +386,7 @@ export class ResourceOffer
 			, url = null
 			, integrity
 			, bytes
+
 			, role = 'data'
 			, adapter = ''
 			, order = 0
@@ -420,6 +423,7 @@ export class ResourceOffer
 			, order
 			, label: String(label || '')
 			, distribution
+
 			, ...(requirement
 				? {
 					requirement: requirement instanceof ResourceRequirement
@@ -480,6 +484,7 @@ export class ResolvedResource
 			offer
 			, sourceUrl: new URL(sourceUrl).href
 			, mountPath: mountPath === null ? null : requiredString(mountPath, 'ResolvedResource.mountPath')
+
 			, resolution: resolution instanceof ResourceResolution
 				? resolution
 				: new ResourceResolution(resolution ?? {
@@ -669,6 +674,7 @@ export class MatchDescriptor
 			, application = null
 			, game
 			, start
+
 			, packages = []
 			, content = []
 			, settings = {}
@@ -708,6 +714,7 @@ export class MatchDescriptor
 			, ...(this.application ? {application: this.application} : {})
 			, game: this.game
 			, start: this.start
+
 			, packages: this.packages
 			, content: this.content
 			, settings: this.settings

@@ -9,12 +9,14 @@ const transitions = Object.freeze({
 	, available: ['inviting','invited','negotiating','signing-out','closed','failed']
 	, inviting: ['available','negotiating','closed','failed']
 	, invited: ['available','negotiating','closed','failed']
+
 	, negotiating: ['connected','available','closed','failed']
 	, connected: ['loading','ready','available','closed','failed']
 	, loading: ['ready','available','closed','failed']
 	, ready: ['starting','available','closed','failed']
 	, starting: ['playing','available','closed','failed']
 	, playing: ['available','closed','failed']
+
 	, 'signing-out': ['auth-required','failed','closed']
 	, failed: ['connecting','available','closed']
 	, closed: []
@@ -136,6 +138,7 @@ export class LobbyController extends EventTarget
 		this.protocol = protocol;
 		this.controller = new AbortController;
 		this.signal = signal ? AbortSignal.any([signal, this.controller.signal]) : this.controller.signal;
+
 		this.state = 'idle';
 		this.peers = [];
 		this.invitations = new Map;
@@ -144,6 +147,7 @@ export class LobbyController extends EventTarget
 		this.transport = null;
 		this.signalQueue = [];
 		this.closed = false;
+
 		this.inviteLinkSupport = typeof provider.createInviteLink === 'function' ? 'checking' : 'unsupported';
 		this.inviteLinkSupportTask = null;
 		this.logoutResult = null;
@@ -320,6 +324,7 @@ export class LobbyController extends EventTarget
 			{
 				const result = await this.provider.logout();
 				this.logoutResult = result;
+
 				this.profile = null;
 				this.peers = [];
 				this.invitations.clear();
@@ -554,6 +559,7 @@ export class LobbyController extends EventTarget
 		this.joinAttempt?.abort(new NetworkError('invite_cancelled', reason));
 		this.matchCleanup = this.provider.cancelInviteLink?.(reason);
 		const transport = this.transport, match = this.match;
+
 		this.transport = null;
 		this.match = null;
 		this.activeInvitation = null;
@@ -677,6 +683,7 @@ export class LobbyController extends EventTarget
 			, peers: [...this.peers]
 			, invitations: [...this.invitations.values()]
 			, outgoing: this.outgoing
+
 			, match: this.match
 			, inviteLinkSupport: this.inviteLinkSupport
 			, logoutResult: this.logoutResult
@@ -772,6 +779,7 @@ export class LobbyController extends EventTarget
 			await this.connectPeer({
 				peerId: outgoing.peerId
 				, sessionId: outgoing.sessionId
+
 				, initiator: true
 				, invitation: outgoing.invitation
 			});

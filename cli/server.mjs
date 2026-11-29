@@ -10,10 +10,12 @@ const types = {
 	, '.js': 'text/javascript; charset=utf-8'
 	, '.mjs': 'text/javascript; charset=utf-8'
 	, '.json': 'application/json'
+
 	, '.world': 'application/json'
 	, '.tmj': 'application/json'
 	, '.tsj': 'application/json'
 	, '.wasm': 'application/wasm'
+
 	, '.png': 'image/png'
 	, '.svg': 'image/svg+xml'
 	, '.webp': 'image/webp'

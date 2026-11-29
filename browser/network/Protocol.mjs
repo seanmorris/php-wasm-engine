@@ -14,10 +14,12 @@ export const MessageFamily = Object.freeze({
 	, resourceReady: 4
 	, gameReady: 5
 	, start: 6
+
 	, input: 7
 	, snapshot: 8
 	, event: 9
 	, chat: 10
+
 	, ping: 11
 	, pong: 12
 	, resync: 13
@@ -71,10 +73,12 @@ export function encodePacket(
 		, flags = 0
 		, session = 0
 		, peer = 0
+
 		, sequence = 0
 		, tick = 0
 		, ack = 0
 		, ackBits = 0
+
 		, schema = 1
 		, payload = new Uint8Array
 	}
@@ -94,12 +98,14 @@ export function encodePacket(
 	view.setUint8(5, PROTOCOL_VERSION.minor);
 	view.setUint8(6, family);
 	view.setUint8(7, unsigned(flags, 8, 'flags'));
+
 	view.setUint32(8, unsigned(session, 32, 'session'));
 	view.setUint32(12, unsigned(peer, 32, 'peer'));
 	view.setUint32(16, unsigned(sequence, 32, 'sequence'));
 	view.setUint32(20, unsigned(tick, 32, 'tick'));
 	view.setUint32(24, unsigned(ack, 32, 'ack'));
 	view.setUint32(28, unsigned(ackBits, 32, 'ackBits'));
+
 	view.setUint16(32, unsigned(schema, 16, 'schema'));
 	view.setUint16(34, 0);
 	view.setUint32(36, payload.byteLength);
@@ -147,10 +153,12 @@ export function decodePacket(value, {maximumBytes = 1024 * 1024} = {})
 		, flags: view.getUint8(7)
 		, session: view.getUint32(8)
 		, peer: view.getUint32(12)
+
 		, sequence: view.getUint32(16)
 		, tick: view.getUint32(20)
 		, ack: view.getUint32(24)
 		, ackBits: view.getUint32(28)
+
 		, schema: view.getUint16(32)
 		, payload: value.slice(HEADER_BYTES)
 	});
@@ -178,7 +186,9 @@ export function decodeJsonPayload(packet)
 {
 	try
 	{
-		return JSON.parse(new TextDecoder().decode(packet.payload));
+		const json = new TextDecoder().decode(packet.payload);
+
+		return JSON.parse(json);
 	}
 	catch(error)
 	{

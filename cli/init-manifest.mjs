@@ -138,12 +138,14 @@ export async function initManifest(directory, settings = {})
 			, version
 			, requires: {phonics: '^0.1.0', php: '>=8.2.0', extensions: ['sdl', 'vrzno']}
 			, dependencies: {}
+
 			, php: {
 				files: [...new Set(php)]
 				, bootstrap: bootstrap === '-' ? [] : [bootstrap]
 				, autoload: namespace === '-' ? {} : {[namespace.replace(/\\?$/, '\\')]: source}
 			}
 			, browser: {files: browser}
+
 			, exports: entry === '-' ? {} : {[kind]: {type: kind, php: entry}}
 			, assets
 			, tiled: {classes: []}

@@ -83,6 +83,7 @@ export class AssetLoader
 
 					this.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
 					this.FS.writeFile(path, bytes);
+
 					entry.mounted = true;
 					entry.state = true;
 				}

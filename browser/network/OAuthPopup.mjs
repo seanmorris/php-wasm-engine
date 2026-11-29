@@ -56,6 +56,7 @@ export const relayOAuthPopup = (
 		, opener = globalThis.opener
 		, history = globalThis.history
 		, document = globalThis.document
+
 		, BroadcastChannel = globalThis.BroadcastChannel
 		, close = globalThis.close?.bind(globalThis)
 		, schedule = globalThis.setTimeout?.bind(globalThis)
@@ -225,6 +226,7 @@ export async function authorizeWithPopup(
 	{
 		begin
 		, complete
+
 		, window: windowRef = globalThis
 		, signal
 		, timeout = 10 * 60_000

@@ -221,6 +221,7 @@ const validOffer = (content, game) => content?.v === PROTOCOL_VERSION && content
 	&& content.game.id === game.id && content.game.protocol === game.protocol
 	&& content.game.rules === game.rules && content.game.application === game.application
 	&& content.game.runtime === game.runtime && seedTimeoutMs(content.game) === game.seedTimeoutMs
+
 	&& stable(content.game.actionTypes ?? null) === stable(game.actionTypes ?? null)
 	&& (content.game.maximumActionBytes ?? null) === (game.maximumActionBytes ?? null)
 	&& checkpointMode(content.game) === checkpointMode(game)
@@ -246,6 +247,7 @@ export class RoomGameProtocol extends EventTarget
 			, storage = globalThis.localStorage
 			, legacyStorage = globalThis.sessionStorage
 			, signal
+
 			, location = globalThis.location
 			, history = globalThis.history
 			, locks = globalThis.navigator?.locks
@@ -310,12 +312,14 @@ export class RoomGameProtocol extends EventTarget
 		this.location = location;
 		this.history = history;
 		this.acceptSession = acceptedSession(location);
+
 		this.sessions = new Map;
 		this.peers = [];
 		this.selected = null;
 		this.connected = false;
 		this.closed = false;
 		this.adapter = null;
+
 		this.loadingHistory = false;
 		this.pendingGameEvents = [];
 		this.rootLoads = new Map;
@@ -454,6 +458,7 @@ export class RoomGameProtocol extends EventTarget
 			, session_id: sessionId
 			, host: this.profile().id
 			, target: target || null
+
 			, created_at: Date.now()
 			, expires_at: Date.now() + 15 * 60_000
 			, game: {...this.game}
@@ -471,19 +476,15 @@ export class RoomGameProtocol extends EventTarget
 			? `${displayName} challenged ${target} to ${this.game.title ?? this.game.id}${rules}. Accept: ${url}`
 			: `${displayName} opened a ${this.game.title ?? this.game.id} table${rules}. Join: ${url}`;
 
+		const title = this.game.title ?? this.game.id;
+		const heading = `${escapeHtml(displayName)} ${escapeHtml(verb)} ${escapeHtml(title)}${escapeHtml(rules)}`;
+		const link = `<a href="${escapeHtml(url)}">${callToAction}</a>`;
+
 		const message = {
 			msgtype: 'm.text'
 			, body
 			, format: 'org.matrix.custom.html'
-			, formatted_body: `${escapeHtml(
-				displayName
-			)} ${escapeHtml(
-				verb
-			)} ${escapeHtml(
-				this.game.title ?? this.game.id
-			)}${escapeHtml(rules)}. <a href="${escapeHtml(
-				url
-			)}">${callToAction}</a>`
+			, formatted_body: `${heading}. ${link}`
 			, [GAME_EVENT]: content
 		};
 
@@ -901,21 +902,19 @@ export class RoomGameProtocol extends EventTarget
 
 		if(typeof check !== 'function') return settings === null ? null : 'This game does not use table settings';
 
+		const unsupported = 'This table uses settings this version cannot play';
+
 		try
 		{
 			const verdict = check(settings);
 
 			if(verdict === true) return null;
 
-			return typeof verdict === 'string' && verdict
-				? verdict
-				: 'This table uses settings this version cannot play';
+			return typeof verdict === 'string' && verdict ? verdict : unsupported;
 		}
 		catch(error)
 		{
-			return error instanceof Error && error.message
-				? error.message
-				: 'This table uses settings this version cannot play';
+			return error instanceof Error && error.message ? error.message : unsupported;
 		}
 	}
 
@@ -1212,12 +1211,14 @@ export class RoomGameProtocol extends EventTarget
 				, status: content.expires_at > Date.now() ? 'open' : 'expired'
 				, sequence: 0
 				, hash: null
+
 				, commits: new Map
 				, reveals: new Map
 				, openings: new Map
 				, ready: new Map
 				, settles: new Map
 				, earlySettles: new Map
+
 				, actions: new Map
 				, fragmentActors: new Map
 				, claims: []
@@ -1395,6 +1396,7 @@ export class RoomGameProtocol extends EventTarget
 						!== (session.batch ? session.batch.actions.at(-1).sequence + 1 : session.sequence + 1)
 					|| (!session.batch && (content.actor !== session.turn || content.pre_hash !== session.hash))
 					|| (session.batch && typeof content.pre_hash !== 'string')
+
 					|| (this.game.actionBatches
 						? typeof content.batch_end !== 'boolean'
 						: content.batch_end !== undefined
@@ -2180,6 +2182,7 @@ export class RoomGameProtocol extends EventTarget
 			, selected: this.selected
 			, standby: Boolean(selected?.standby)
 			, playing: Boolean(selected?.seed && selected?.seats)
+
 			, tables: [...this.sessions.values()].filter(
 				session => session.root === this.selected || (!['complete','expired'].includes(session.status)
 					&& (session.seats || session.offer.expires_at > Date.now())
@@ -2190,6 +2193,7 @@ export class RoomGameProtocol extends EventTarget
 				, target: session.offer.target
 				, status: session.status
 				, players: session.seats ? [...session.seats] : [session.offer.host]
+
 				, open: session.status === 'open' && !session.seats
 				, joinable: session.status === 'open' && !session.seats && session.offer.host !== me
 					&& (!session.offer.target || session.offer.target === me)
@@ -2199,12 +2203,14 @@ export class RoomGameProtocol extends EventTarget
 				, declinable: session.status === 'open' && !session.seats && Boolean(me) && session.offer.target === me
 				, link: me && session.offer.host === me ? acceptUrl(this.location, session.offer.session_id) : null
 				, expiresAt: session.offer.expires_at
+
 				, settings: structuredClone(session.offer.settings ?? null)
 				, settingsLabel: this.settingsLabel(session.offer.settings ?? null)
 				, settingsProblem: this.settingsProblem(session.offer.settings ?? null)
 				, supported: this.settingsProblem(session.offer.settings ?? null) === null
 				, resumable: Boolean(session.seats?.includes(me)) && !['complete','expired'].includes(session.status)
 				, spectatable: Boolean(session.seats) && !['expired'].includes(session.status)
+
 				, sequence: session.sequence
 				, turn: session.turn ?? null
 				, clock: this.clock(session)
@@ -2354,6 +2360,7 @@ export class EmbeddedRoomLobby
 		this.surface = canvas;
 		this.host = canvas.parentElement;
 		this.disposed = false;
+
 		this.loginPending = null;
 		this.signal = signal;
 		this.snapshot = protocol.snapshot();
@@ -2362,10 +2369,12 @@ export class EmbeddedRoomLobby
 		this.failed = false;
 		this.confirmTimer = null;
 		this.confirmingLeave = false;
+
 		this.waiting = null;
 		this.ticker = new Ticker(() => this.tickWaiting());
 		this.matchClock = null;
 		this.clockTicker = new Ticker(() => this.tickClock());
+
 		this.releaseTheme = useOverlayTheme();
 		this.releaseRoomStyle = useStyle('room-game', ROOM_STYLE);
 		this.aspectRatio = gameAspectRatio(protocol.game.aspectRatio);
@@ -2658,6 +2667,7 @@ export class EmbeddedRoomLobby
 		try
 		{
 			await this.protocol.connect();
+
 			this.phase = 'ready';
 			this.setStatus('Connected');
 			this.render(this.protocol.snapshot());
@@ -2694,7 +2704,7 @@ export class EmbeddedRoomLobby
 		this.loginButton.disabled = true;
 		this.setStatus('Opening Matrix sign-in…');
 
-		this.loginPending = authorizeWithPopup({
+		const authorization = authorizeWithPopup({
 			begin: returnUrl => this.protocol.provider.beginOAuth(returnUrl)
 			, complete: async callbackUrl => {
 				const completed = await this.protocol.provider.completeOAuth(callbackUrl, {replaceHistory: false});
@@ -2704,7 +2714,9 @@ export class EmbeddedRoomLobby
 				await this.protocol.connect();
 			}
 			, signal: this.signal
-		}).then(() => {
+		});
+
+		this.loginPending = authorization.then(() => {
 			this.phase = 'ready';
 			this.setStatus('Connected');
 		}).catch(error => {
@@ -2712,6 +2724,7 @@ export class EmbeddedRoomLobby
 		}).finally(() => {
 			this.loginPending = null;
 			this.loginButton.disabled = false;
+
 			this.render(this.protocol.snapshot());
 			this.focusPrimary();
 		});
@@ -2832,6 +2845,7 @@ export class EmbeddedRoomLobby
 		}
 		catch(error)
 		{
+			// Click handlers can start room actions without awaiting them. Surface failures in the lobby.
 			this.setStatus(error.message, 'error');
 		}
 	}
@@ -2868,6 +2882,7 @@ export class EmbeddedRoomLobby
 				, ready: 'Starting…'
 				, active: 'In progress'
 				, frozen: 'Paused'
+
 				, complete: 'Finished'
 				, expired: 'Expired'
 			}[table.status]
@@ -3320,11 +3335,13 @@ export class EmbeddedRoomLobby
 		this.protocol.removeEventListener('error', this.error);
 		this.protocol.removeEventListener('notice', this.notice);
 		this.protocol.removeEventListener('focusrequest', this.focusRequest);
+
 		this.titleFlash?.stop();
 		this.closeSeatDialog();
 		this.restoreCanvasSizing();
 		this.host.append(this.surface);
 		this.root.remove();
+
 		this.releaseRoomStyle();
 		this.releaseTheme();
 	}

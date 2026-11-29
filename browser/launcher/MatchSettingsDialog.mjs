@@ -132,6 +132,7 @@ export function chooseMatchSettings({parent, form, problem, describe = () => '',
 			const row = node('div', {class: 'phonics-match-settings-section is-fixed'});
 			const header = node('div', {class: 'phonics-match-settings-row'});
 			const value = node('span', {class: 'phonics-match-settings-section-value'});
+
 			header.append(node('span', {class: 'phonics-match-settings-section-title'}, group.legend ?? ''), value);
 			row.append(header);
 			body.append(row);
@@ -214,16 +215,13 @@ export function chooseMatchSettings({parent, form, problem, describe = () => '',
 
 		let label = '';
 
-		if(!reason)
+		try
 		{
-			try
-			{
-				label = String(describe(current) ?? '');
-			}
-			catch
-			{
-				label = '';
-			}
+			if(!reason) label = String(describe(current) ?? '');
+		}
+		catch
+		{
+			// The description is optional. Validation above controls whether the player can submit.
 		}
 
 		summary.hidden = !label;

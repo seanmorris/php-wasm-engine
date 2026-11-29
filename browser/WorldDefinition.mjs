@@ -123,6 +123,7 @@ const normalizeRequirement = (input, {declaring, slotId, label, suffix = ''}) =>
 		, id: requirementId
 		, label: String(input.label ?? label ?? requirementId)
 		, names
+
 		, inspector
 		, equivalence
 		, criteria
@@ -250,6 +251,7 @@ export function normalizeResourceSlots(value, declaring)
 					, label: slot.label
 					, suffix: '.stack.first'
 				})
+
 				, following: normalizeRequirement(input.following, {
 					declaring
 					, slotId: id
@@ -278,11 +280,13 @@ export function normalizeResourceSlots(value, declaring)
 			, distribution
 			, required: slot.required !== false
 			, multiple: slot.multiple === true
+
 			, integrityRequired: slot.integrityRequired ?? [requirement, stack?.first, stack?.following]
 				.filter(Boolean).every(value => value.equivalence !== 'profile')
 			, accept
 			, ...(slot.integrity ? {integrity: slot.integrity} : {})
 			, ...(slot.bytes === undefined ? {} : {bytes: slot.bytes})
+
 			, ...(requirement ? {requirement} : {})
 			, ...(stack ? {stack} : {})
 			, ...(defaultUrl ? {defaultUrl, declaringUrl: declaring} : {})
@@ -320,11 +324,13 @@ export function normalizeWorld(value, declaring)
 
 	const imports = object(value.imports ?? {}, `${declaring}: imports must be an object`);
 	const sources = object(value.sources, `${declaring}: sources must be an object`);
+
 	const normalized = {
 		...structuredClone(value)
 		, imports: {}
 		, sources: {}
 		, init: structuredClone(object(value.init ?? {}, `${declaring}: init must be an object`))
+
 		, resourceSlots: normalizeResourceSlots(value.resourceSlots, declaring)
 		, network: normalizeNetwork(value.network, declaring)
 		, bindings: []

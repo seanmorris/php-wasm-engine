@@ -2,6 +2,7 @@ import {tiledCatalog} from './TiledCatalog.mjs';
 import {readInviteLink} from './network/InviteLink.mjs';
 import {PackageGraph, properties, propertyList} from './PackageGraph.mjs';
 import {SessionAssets} from './SessionAssets.mjs';
+
 import {DomTexture} from './DomTexture.mjs';
 import {SdlAudio} from './SdlAudio.mjs';
 import {GameShell} from './GameShell.mjs';
@@ -10,10 +11,12 @@ import {RegionButtons} from './RegionButtons.mjs';
 import {SafeStorage} from './SafeStorage.mjs';
 import {TouchPad} from './TouchPad.mjs';
 import {SamplePlayer} from './SamplePlayer.mjs';
+
 import {GameLauncher} from './launcher/GameLauncher.mjs';
 import {cacheProgramValidation} from './GlesPrograms.mjs';
 import {cachePixelStoreQueries} from './GlesPixelStore.mjs';
 import {readWorldResource} from './WorldDefinition.mjs';
+
 import {InMemoryLobbyProvider} from './network/InMemoryLobbyProvider.mjs';
 import {LobbyController} from './network/LobbyController.mjs';
 import {LobbyOverlay} from './network/LobbyOverlay.mjs';
@@ -160,6 +163,7 @@ export function activate(host)
 				, iceServers: configuredIce ?? await provider.iceServers?.() ?? []
 				, refreshIceServers: () => configuredIce ?? provider.iceServers?.({refresh: true}) ?? []
 			})
+
 			, protocol
 			, overlay
 			, open: () => overlay.open()
@@ -186,6 +190,7 @@ export function activate(host)
 		request.entry = host.archive.source(request.entry);
 		const scope = store.scope(signal);
 		cleanup.push(() => scope.close());
+
 		report('world', 'Reading world definition', {total: 1, resource: url});
 		const launch = await readWorldResource(scope, url, {game: request.entry, network: request.network});
 		report('world', 'World definition ready', {completed: 1, total: 1, resource: launch.url});
@@ -632,8 +637,10 @@ export function activate(host)
 			, RegionButtons
 			, TouchPad
 			, SamplePlayer
+
 			, cacheProgramValidation
 			, cachePixelStoreQueries
+
 			, register: serviceRegistry.register.bind(serviceRegistry)
 			, unregister: serviceRegistry.unregister.bind(serviceRegistry)
 			, create: serviceRegistry.create.bind(serviceRegistry)
@@ -663,6 +670,7 @@ export function activate(host)
 			, world
 			, config
 			, start
+
 			, assets
 			, resolve
 			, services
@@ -736,6 +744,7 @@ export function activate(host)
 				, transportFactory: async values => serviceRegistry.create('transport', transportEntry.id, {
 					...world.network.transport.options
 					, ...options.network?.transport
+
 					, iceServers: options.policy?.iceServers ?? options.network?.transport?.iceServers
 						?? world.network.transport.options.iceServers ?? await provider.iceServers?.() ?? []
 					, refreshIceServers: () => options.policy?.iceServers ?? options.network?.transport?.iceServers
@@ -757,6 +766,7 @@ export function activate(host)
 			const network = new BrowserNetworkSession({
 				controller: lobby
 				, negotiator: resources
+
 				, world
 				, application
 				, packages: graph.order.map(record => ({
@@ -784,6 +794,7 @@ export function activate(host)
 					try
 					{
 						await network.prepareLocalWorld(values);
+
 						await pending.promise;
 					}
 					finally
@@ -822,6 +833,7 @@ export function activate(host)
 					controller: lobby
 					, overlay
 					, open
+
 					, createInviteLink: selection => lobby.createInviteLink(selection)
 					, cancelInviteLink: () => lobby.cancelInviteLink()
 					, joinInviteLink: invitation => {
@@ -835,6 +847,7 @@ export function activate(host)
 							})
 						);
 					}
+
 					, openContent: () => launcher.openLocal()
 					, close: () => overlay.close()
 				}
@@ -843,12 +856,14 @@ export function activate(host)
 			Object.assign(module, {
 				phonicsNetworkRecovery: () => network.recovery ? JSON.stringify(network.recovery) : ''
 				, phonicsNetworkRecovered: id => network.recovered(String(id))
+
 				, phonicsNetworkReceive: limit => network.bridge.receive(limit)
 				, phonicsNetworkSend: (channel, family, tick, schema, payload) => network.sendGameplay(
 					Number(family)
 					, String(payload)
 					, {channel: String(channel), tick: Number(tick), schema: Number(schema)}
 				)
+
 				, phonicsNetworkState: () => JSON.stringify(lobby.snapshot({
 					bridge: network.bridge.diagnostics()
 					, transport: network.transport?.diagnostics?.() ?? null
@@ -856,10 +871,12 @@ export function activate(host)
 				, phonicsNetworkMatch: () => JSON.stringify(network.matchState())
 				, phonicsNetworkLeave: () => network.leaveMatch()
 				, phonicsNetworkWorld: () => network.boundWorld ? JSON.stringify(network.boundWorld) : ''
+
 				, phonicsContentWorld: () => contentWorld ? JSON.stringify(contentWorld) : ''
 				, phonicsContentReady: error => error
 					? contentLoad?.reject(new Error(String(error)))
 					: contentLoad?.resolve()
+
 				, phonicsNetworkConfiguration: () => JSON.stringify(provider.configuration())
 				, phonicsNetworkConfigure: value => {
 					try
@@ -913,12 +930,14 @@ export function activate(host)
 				contentLoad?.reject(new Error('Game session closed'));
 				delete module.phonicsNetworkRecovery;
 				delete module.phonicsNetworkRecovered;
+
 				delete module.phonicsNetworkReceive;
 				delete module.phonicsNetworkSend;
 				delete module.phonicsNetworkState;
 				delete module.phonicsNetworkMatch;
 				delete module.phonicsNetworkLeave;
 				delete module.phonicsNetworkWorld;
+
 				delete module.phonicsContentWorld;
 				delete module.phonicsContentReady;
 				delete module.phonicsNetworkConfiguration;
@@ -940,6 +959,7 @@ export function activate(host)
 			, bootstraps: graph.order.flatMap(
 				record => (record.data.php?.bootstrap ?? []).map(file => record.mount + file)
 			)
+
 			, entries: graph.active.filter(entry => entry.type !== 'game' && entry.php)
 				.map(entry => ({
 					id: entry.id
@@ -948,11 +968,13 @@ export function activate(host)
 					, aliases: [...graph.aliases].filter(([, record]) => record === entry.record)
 						.map(([alias]) => '@' + alias + '/' + entry.name)
 				}))
+
 			, factories: [...factoryExports.values()].filter(entry => entry.type === 'factory').flatMap(entry => [
 				{id: entry.id, class: entry.class}
 				, ...[...graph.aliases].filter(([, record]) => record === entry.record)
 					.map(([alias]) => ({id: '@' + alias + '/' + entry.name, class: entry.class}))
 			])
+
 			, components: [...factoryExports.values()].filter(
 				entry => entry.type === 'component' && !entry.php
 			).flatMap(
@@ -962,6 +984,7 @@ export function activate(host)
 					.map(([alias]) => ({id: '@' + alias + '/' + entry.name, class: entry.class}))
 				]
 			)
+
 			, entry: game.record.mount + game.php
 		});
 	};

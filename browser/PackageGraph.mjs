@@ -129,6 +129,7 @@ export class PackageGraph
 		this.codeOrigins = new Set(codeOrigins ?? [origin]);
 		this.phpVersion = phpVersion;
 		this.extensions = extensions;
+
 		this.packages = new Map();
 		this.aliases = new Map();
 		this.namespaces = new Map();
@@ -222,6 +223,7 @@ export class PackageGraph
 					, 'adapter'
 					, 'system-set'
 					, 'scope-policy'
+
 					, 'lobby-provider'
 					, 'transport'
 					, 'resource-inspector'

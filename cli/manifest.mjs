@@ -32,6 +32,7 @@ export async function manifest(filename, {write = false} = {})
 			, 'asset'
 			, 'adapter'
 			, 'system-set'
+
 			, 'lobby-provider'
 			, 'transport'
 			, 'resource-inspector'

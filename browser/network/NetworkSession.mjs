@@ -1,5 +1,6 @@
 import {NetworkError} from './Errors.mjs';
 import {NetworkBridge} from './NetworkBridge.mjs';
+
 import {
 	decodeJsonPayload
 	, decodePacket
@@ -18,6 +19,7 @@ const handshakeFamilies = new Set([
 	, MessageFamily.resourceReady
 	, MessageFamily.gameReady
 	, MessageFamily.start
+
 	, MessageFamily.ping
 	, MessageFamily.pong
 	, MessageFamily.diagnostics
@@ -150,6 +152,7 @@ export class NetworkSession extends EventTarget
 			, world
 			, application = null
 			, packages = []
+
 			, bridge = new NetworkBridge
 			, now = () => performance.now()
 			, startDelay = 500
@@ -230,6 +233,7 @@ export class NetworkSession extends EventTarget
 		this.recovery = null;
 		clearTimeout(this.startTimer);
 		this.startTimer = null;
+
 		this.matchController?.abort();
 		this.matchController = null;
 		this.transport = null;
@@ -237,6 +241,7 @@ export class NetworkSession extends EventTarget
 		this.descriptor = null;
 		this.descriptorDigest = null;
 		this.boundWorld = null;
+
 		this.sequence = 0;
 		this.received = new Map([['control', new SequenceWindow], ['realtime', new SequenceWindow]]);
 		this.localResourcesReady = false;
@@ -244,6 +249,7 @@ export class NetworkSession extends EventTarget
 		this.localGameReady = false;
 		this.localGameReadySent = false;
 		this.remoteGameReady = false;
+
 		this.clockOffset = 0;
 		this.rtt = null;
 		this.peerRtt = null;
@@ -292,6 +298,7 @@ export class NetworkSession extends EventTarget
 				, content: summaries
 				, descriptorDigest: digest
 			}
+
 			, privatePayload: {descriptor, descriptorDigest: digest, offers}
 		};
 	}
@@ -355,6 +362,7 @@ export class NetworkSession extends EventTarget
 					catch(next)
 					{
 						signal?.throwIfAborted();
+
 						error = next;
 					}
 				}
@@ -608,6 +616,7 @@ export class NetworkSession extends EventTarget
 			case MessageFamily.compatibility: this.compatibility(value); break;
 			case MessageFamily.resourceReady: this.resourceReady(value); break;
 			case MessageFamily.gameReady: this.remoteGame(value); break;
+
 			case MessageFamily.ping: this.pong(value); break;
 			case MessageFamily.pong: this.clock(value); break;
 			case MessageFamily.diagnostics: this.remoteDiagnostics(value); break;

@@ -201,9 +201,11 @@ export class InMemoryLobbyProvider extends EventTarget
 		this.tab = tab === null ? null : String(tab);
 		this.member = this.tab === null ? this.peerId : `${this.peerId}\u0000${this.tab}`;
 		this.displayName = String(displayName);
+
 		this.room = String(room);
 		this.invitationTtl = invitationTtl;
 		this.signal = signal;
+
 		this.invitations = new Map;
 		this.connected = false;
 		this.closed = false;

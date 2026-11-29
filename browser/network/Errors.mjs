@@ -52,6 +52,7 @@ export class NetworkError extends Error
 			name: this.name
 			, code: this.code
 			, message: this.message
+
 			, declaring: this.declaring
 			, chain: this.chain
 			, details: this.details

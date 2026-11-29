@@ -11,14 +11,10 @@ export function readInviteLink(url = globalThis.location?.href)
 
 	try
 	{
-		value = JSON.parse(
-			new TextDecoder().decode(
-				Uint8Array.from(
-					atob(fragment.slice(16).replaceAll('-', '+').replaceAll('_', '/'))
-					, c => c.charCodeAt(0)
-				)
-			)
-		);
+		const base64 = fragment.slice(16).replaceAll('-', '+').replaceAll('_', '/');
+		const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+
+		value = JSON.parse(new TextDecoder().decode(bytes));
 	}
 	catch
 	{

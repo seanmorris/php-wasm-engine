@@ -82,6 +82,7 @@ export class GameShell
 	{
 		const canvas = this.canvas;
 		const parent = canvas.parentNode, next = canvas.nextSibling;
+
 		this.#mount = {
 			ui
 			, parent
@@ -119,6 +120,7 @@ export class GameShell
 			, format = null
 			, dprCap = Infinity
 			, cssSize = false
+
 			, skipEmpty = false
 			, windowEvents = []
 			, initial = '[1,1,1]'
@@ -250,6 +252,7 @@ export class GameShell
 			, parse = value => value === 'true'
 			, serialize = muted => String(muted)
 			, legacy = []
+
 			, controlled = false
 			, onChange = () => {}
 			, quick = null

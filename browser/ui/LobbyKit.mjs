@@ -114,6 +114,7 @@ export const personRow = (
 		, name
 		, detail = ''
 		, avatarName = name
+
 		, highlight = false
 		, actions = []
 		, compact = false
@@ -122,6 +123,7 @@ export const personRow = (
 	const item = node('li', {class: 'phonics-ui-item'});
 	const who = node('div', {class: 'phonics-ui-who'});
 	const second = node('span');
+
 	second.append(detail);
 	who.append(node('b', {}, name), second);
 	item.classList.toggle('is-for-you', highlight);
