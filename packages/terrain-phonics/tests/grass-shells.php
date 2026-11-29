@@ -29,7 +29,7 @@ function grassCheck(bool $valid, string $message): void
 // Every style names a surface the sandbox can report, and its settings stay inside what the shaders expect.
 $surfaces = array_merge(Recipe::PRESETS, array_keys(TerrainAppearance::USES));
 
-foreach(array_keys(GrassShells::STYLES) as $name)
+foreach(array_keys(GrassShells::PRESETS) as $name)
 {
 	$style = GrassShells::style($name);
 
@@ -59,7 +59,124 @@ foreach(array_keys(GrassShells::STYLES) as $name)
 
 	grassCheck($style['above'][0] < $style['above'][1], "$name starts above the water before it is full");
 	grassCheck($style['top'] === null || $style['top'][0] < $style['top'][1], "$name thins before its upper limit");
+
+	// A preset is one choice of the settings, so it passes the same check as settings a player makes.
+	grassCheck(GrassShells::check(GrassShells::PRESETS[$name]) === $style, "$name is a valid set of grass settings");
 }
+
+/**
+ * Whether check() refuses a set of settings.
+ * @param array $style Settings to check.
+ * @return bool True when it throws.
+ */
+function grassRefused(array $style): bool
+{
+	try
+	{
+		GrassShells::check($style);
+	}
+	catch(InvalidArgumentException)
+	{
+		return true;
+	}
+
+	return false;
+}
+
+$prairie = GrassShells::style('rolling-prairie');
+grassCheck(GrassShells::check($prairie) === $prairie, 'Checking complete settings returns them unchanged');
+
+grassCheck(
+	GrassShells::check(['height' => 1, 'density' => 10, 'tip' => [1, 1, 1]])
+	=== [
+		'height' => 1.
+		, 'density' => 10.
+		, 'tip' => [1., 1., 1.]
+		, 'width' => .032
+		, 'root' => .93
+		, 'lean' => .45
+		, 'slope' => [.06, .16]
+		, 'above' => [.5, 2.]
+		, 'bare' => []
+		, 'top' => null
+		, 'wind' => .08
+	]
+	, 'Left-out settings take the preset defaults, and whole numbers become floats'
+);
+
+foreach(GrassShells::RANGES as $key => [$low, $high])
+{
+	$value = in_array($key, ['tip'], true)
+		? [$low, $low, $low]
+		: (in_array($key, ['slope', 'above', 'top'], true)
+			? [$low, $high]
+			: $low
+		);
+
+	$under = in_array($key, ['tip'], true)
+		? [$low - .01, $low, $low]
+		: (in_array($key, ['slope', 'above', 'top'], true)
+			? [$low - .01, $high]
+			: $low - .01
+		);
+
+	$over = in_array($key, ['tip'], true)
+		? [$high, $high, $high + .01]
+		: (in_array($key, ['slope', 'above', 'top'], true)
+			? [$low, $high + .01]
+			: $high + .01
+		);
+
+	// Width is checked against density, so give it the fewest blades.
+	$base = ['density' => 1.] + $prairie;
+
+	grassCheck(!grassRefused([$key => $value] + $base), "The grass $key accepts the ends of its range");
+	grassCheck(grassRefused([$key => $under] + $base), "The grass $key refuses a value below its range");
+	grassCheck(grassRefused([$key => $over] + $base), "The grass $key refuses a value above its range");
+}
+
+foreach(['slope', 'above', 'top'] as $key)
+{
+	grassCheck(grassRefused([$key => [.5, .5]] + $prairie), "The grass $key must start below where it ends");
+	grassCheck(grassRefused([$key => [.5]] + $prairie), "The grass $key is a pair");
+}
+
+grassCheck(GrassShells::check(['top' => null] + $prairie)['top'] === null, 'Grass can grow at any elevation');
+grassCheck(grassRefused(['colour' => 1] + $prairie), 'An unknown setting is refused');
+grassCheck(grassRefused(array_diff_key($prairie, ['height' => 0])), 'Height is required');
+grassCheck(grassRefused(['height' => '1'] + $prairie), 'A setting is a number, not text');
+grassCheck(grassRefused(['height' => NAN] + $prairie), 'A setting is a finite number');
+grassCheck(grassRefused(['tip' => [1, 1]] + $prairie), 'The tip has three colors');
+grassCheck(grassRefused(['tip' => ['r' => 1, 'g' => 1, 'b' => 1]] + $prairie), 'The tip is a list');
+
+grassCheck(GrassShells::check([
+	'bare' => ['sand', 'wet-silt']
+] + $prairie
+)['bare'] === ['sand', 'wet-silt'], 'Grass keeps off named layers'
+);
+
+grassCheck(grassRefused(['bare' => ['sand', 'sand']] + $prairie), 'Bare layers are named once');
+grassCheck(grassRefused(['bare' => ['']] + $prairie), 'A bare layer has an id');
+grassCheck(grassRefused(['bare' => 'sand'] + $prairie), 'Bare layers are a list');
+
+grassCheck(grassRefused([
+	'bare' => array_map(fn($n) => "layer-$n", range(1, 33))
+] + $prairie
+), 'At most 32 bare layers'
+);
+
+grassCheck(
+	!grassRefused([
+		'width' => .03
+		, 'density' => 24.
+	] + $prairie
+	) && grassRefused([
+		'width' => .04
+		, 'density' => 24.
+	] + $prairie
+	)
+	, 'Blades wider than three quarters of their cell are refused'
+);
 
 grassCheck(GrassShells::style('canyon') === null && GrassShells::style('') === null, 'Bare surfaces grow nothing');
 
@@ -228,7 +345,7 @@ grassCheck(
 
 grassCheck(GrassShells::clear(null, $layers) === null, 'Where no grass grows there is nothing to clear');
 
-foreach(GrassShells::STYLES as $name => $style)
+foreach(GrassShells::PRESETS as $name => $style)
 grassCheck(is_array((GrassShells::style($name))['bare']), "The $name style lists its bare layers");
 
 echo "Terrain grass shells: $checks checks passed.\n";
