@@ -605,6 +605,30 @@ check(
 	, 'Peaks above 800 m and fluted slopes rise behind a beach just above a deep sea.'
 );
 
+$nekudotayim = new Recipe(['preset' => 'paamayim-nekudotayim']);
+$shores = [];
+
+foreach([-2000, -1000, 0, 1000, 2000] as $z)
+{
+	[$sea, $land] = [-4000., 4000.];
+
+	for($i = 0; $i < 30; $i++)
+	{
+		$middle = ($sea + $land) / 2;
+
+		if($nekudotayim->height($middle, $z) < 0.) $sea = $middle;
+		else $land = $middle;
+	}
+
+	$shores[] = $sea;
+}
+
+check(
+	max($shores) - min($shores) < 700. && $nekudotayim->height(-3000, 0) < -150. && $nekudotayim->height(-800, 0) > 30.
+	&& $nekudotayim->height(-800, 0) < 120. && $nekudotayim->height(5000, 0) > 800.
+	, 'A straight shore off a deep sea rises to a low coastal plain, and hills climb past 800 m inland.'
+);
+
 $yardangs = new Recipe(['preset' => 'yardang-desert']);
 
 check(
