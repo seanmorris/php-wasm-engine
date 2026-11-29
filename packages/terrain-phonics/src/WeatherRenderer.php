@@ -310,12 +310,10 @@ final class WeatherRenderer
 			if($age >= $look['climb']+$look['burn']) continue;
 			[$x,$y,$z,$climb]=$shell[2] ?? [$site[0],$height,$site[1],$rise];
 			$from = isset($shell[2]) ? [$x,$y,$z] : [$x+$look['aside'][0],$y,$z+$look['aside'][1]];
-			// A shell drifts a little farther from the site as it climbs.
-			$burst = [
-				$from[0] + .4 * $look['aside'][0]
-				, $y + $climb * $look['height']
-				, $from[2] + .4 * $look['aside'][1]
-			];
+			$heightAtBurst=$climb*$look['height'];
+			[$dx,$dz]=isset($shell[2]) ? Fireworks::journeyDrift($seed,$heightAtBurst)
+				: [.4*$look['aside'][0],.4*$look['aside'][1]];
+			$burst=[$from[0]+$dx,$y+$heightAtBurst,$from[2]+$dz];
 
 			$this->shells[] = [$seed, $age, $from, $burst, $look];
 			$power = $size * Fireworks::light($age - $look['climb']);

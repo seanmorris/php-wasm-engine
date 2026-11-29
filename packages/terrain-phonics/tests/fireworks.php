@@ -178,6 +178,18 @@ expectFireworks(!$finish->moving($end + .1, $end) && !isset($finish->snapshot($e
 expectFireworks(Fireworks::finale(10., $end + .01, $event[5]) === [], 'The last tail expires');
 
 // A directed display samples the current view for each new launch and fixes that site's coordinates.
+$last=null; $gaps=[]; $lean=$upright=0;
+for($i=0;$i<Fireworks::JOURNEY_COUNT;$i++) {
+	$at=Fireworks::journeyDelay(42,$i);
+	if($last!==null) $gaps[]=$at-$last;
+	$last=$at;
+	[$dx,$dz]=Fireworks::journeyDrift(Fireworks::journeySeed(42,$i),160.);
+	if(hypot($dx,$dz)>40.) $lean++;
+	if(hypot($dx,$dz)<8.) $upright++;
+}
+expectFireworks(min($gaps)>0. && min($gaps)<.08 && max($gaps)>.45 && $last>23. && $last<24.,
+	'Short clusters and longer pauses keep all launch times ordered within the show.');
+expectFireworks($lean>20 && $upright>40,'The display mixes plainly angled comets with nearly vertical ones.');
 $show=new Weather;
 $show->startFinale(0.,1000.,1.,0.,120.,directed:true);
 $planned=0; $most=0; $before=[];
@@ -199,7 +211,7 @@ for($tick=0;$tick<24*60;$tick++) {
 		expectFireworks($copy->finaleShells(100.)[0][2]===[1100.,2.,$live[0][2][2]-80.,110.],'The whole arc follows an origin shift.');
 	}
 }
-expectFireworks($planned===120 && $most<=31 && count($before)>20,'A long, dense show retains only the live volley.');
+expectFireworks($planned===120 && $most<=35 && count($before)>20,'A long, dense show retains only the live volley.');
 expectFireworks(count($show->finaleShells(26.))>0,'The final volley is still burning after the launch sequence.');
 $show->advanceFinale(30.,static fn()=>null);
 expectFireworks(!$show->finale() && !$show->moving(31.,30.),'The finale clears itself after the last tail.');

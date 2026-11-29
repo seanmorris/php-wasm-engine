@@ -113,13 +113,18 @@ final class Weather
 		if(!isset($this->finale[6])) return;
 		$elapsed=$time-$this->finale[0];
 		if($elapsed>=Fireworks::JOURNEY_LIFE) { $this->finale=[]; return; }
-		$index=(int)floor($elapsed/Fireworks::JOURNEY_INTERVAL);
-		if($index<0 || $index>=Fireworks::JOURNEY_COUNT || $index<=$this->finale[6]) return;
-		$this->finale[6]=$index;
-		$sites=&$this->finale[7];
-		while($sites && $elapsed-$sites[0][0]*Fireworks::JOURNEY_INTERVAL >= Fireworks::CLIMB+Fireworks::BURN) array_shift($sites);
-		$pose=$site($index,Fireworks::journeySeed($this->finale[5],$index));
-		if($pose!==null) $sites[]=[$index,...$pose];
+		$seed=$this->finale[5];
+		for($i=$this->finale[6]+1;$i<Fireworks::JOURNEY_COUNT;$i++) {
+			$at=Fireworks::journeyDelay($seed,$i);
+			if($at>$elapsed) break;
+			$this->finale[6]=$i;
+			$sites=&$this->finale[7];
+			$life=Fireworks::CLIMB+Fireworks::BURN;
+			while($sites && $elapsed-Fireworks::journeyDelay($seed,$sites[0][0])>=$life) array_shift($sites);
+			if($elapsed-$at>=$life) continue;
+			$pose=$site($i,Fireworks::journeySeed($seed,$i));
+			if($pose!==null) $sites[]=[$i,...$pose];
+		}
 	}
 
 	/** Visible shells and their fixed launch sites at the current playback time. */
@@ -130,7 +135,7 @@ final class Weather
 		if(!isset($event[6])) return Fireworks::finale($event[0],$time,$event[5]);
 		$flying=[];
 		foreach($event[7] as [$index,$x,$y,$z,$rise]) {
-			$age=$time-$event[0]-$index*Fireworks::JOURNEY_INTERVAL;
+			$age=$time-$event[0]-Fireworks::journeyDelay($event[5],$index);
 			if($age>=0. && $age<Fireworks::CLIMB+Fireworks::BURN)
 				$flying[]=[Fireworks::journeySeed($event[5],$index),$age,[$x,$y,$z,$rise]];
 		}
