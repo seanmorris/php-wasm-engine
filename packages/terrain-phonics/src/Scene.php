@@ -2729,7 +2729,7 @@ final class Scene
 			$c = $this->weather->controls();
 
 			if($this->weatherRenderer || $c['coverage'] > 0 || $c['kind'] !== 'none' || $c['fireworks'] > 0
-				|| $this->weather->fired() || max($this->weather->ground($time)) > 0.
+				|| $this->weather->fired() || $this->weather->finale() || max($this->weather->ground($time)) > 0.
 			)
 			($this->weatherRenderer ??= new WeatherRenderer)->prepare(
 				$this->weather
