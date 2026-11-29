@@ -15,6 +15,15 @@ final class Fireworks
 	public const FINALE = 5.6;
 	public const FINALE_LIFE = self::FINALE + self::CLIMB + self::BURN;
 
+	/** Journey displays schedule five launches a second for 24 seconds. Only live shells need positions. */
+	public const JOURNEY_COUNT = 120, JOURNEY_INTERVAL = .2;
+	public const JOURNEY_LIFE = (self::JOURNEY_COUNT-1)*self::JOURNEY_INTERVAL + self::CLIMB + self::BURN;
+
+	public static function journeySeed(int $seed,int $index): int
+	{
+		return crc32(pack('V2',$seed,$index)) & 0xFFFFFF;
+	}
+
 	/** Finite, clock-driven shells from a single event. Their tails expire independently. */
 	public static function finale(float $start, float $time, int $seed): array
 	{

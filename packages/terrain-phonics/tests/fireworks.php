@@ -177,4 +177,31 @@ $end = 10. + Fireworks::FINALE_LIFE;
 expectFireworks(!$finish->moving($end + .1, $end) && !isset($finish->snapshot($end)['finale']), 'Spent fireworks go idle');
 expectFireworks(Fireworks::finale(10., $end + .01, $event[5]) === [], 'The last tail expires');
 
+// A directed display samples the current view for each new launch and fixes that site's coordinates.
+$show=new Weather;
+$show->startFinale(0.,1000.,1.,0.,120.,directed:true);
+$planned=0; $most=0; $before=[];
+for($tick=0;$tick<24*60;$tick++) {
+	$now=$tick/60.;
+	$show->advanceFinale($now,static function($i,$seed) use(&$planned) {
+		$planned++;
+		return $i===48 ? null : [1000.,2.,10.*$i,110.];
+	});
+	$live=$show->finaleShells($now);
+	$most=max($most,count($live));
+	if($tick===600) {
+		$before=$live;
+		$saved=$show->snapshot($now);
+		expectFireworks(Weather::valid($saved),'The arc and open-view skips survive serialization.');
+		$copy->restore($saved,100.);
+		expectFireworks($copy->finaleShells(100.)===$live,'Seeking a display keeps all airborne shell positions and ages.');
+		$copy->translate(100.,-80.,100.);
+		expectFireworks($copy->finaleShells(100.)[0][2]===[1100.,2.,$live[0][2][2]-80.,110.],'The whole arc follows an origin shift.');
+	}
+}
+expectFireworks($planned===120 && $most<=31 && count($before)>20,'A long, dense show retains only the live volley.');
+expectFireworks(count($show->finaleShells(26.))>0,'The final volley is still burning after the launch sequence.');
+$show->advanceFinale(30.,static fn()=>null);
+expectFireworks(!$show->finale() && !$show->moving(31.,30.),'The finale clears itself after the last tail.');
+
 echo "Fireworks: $checks checks passed.\n";
