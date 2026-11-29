@@ -7,6 +7,7 @@ require dirname(__DIR__) . '/autoload.php';
 
 use TerrainPhonics\GrassShells;
 use TerrainPhonics\Recipe;
+use TerrainPhonics\SurfaceLayers;
 use TerrainPhonics\TerrainAppearance;
 
 $checks = 0;
@@ -98,6 +99,7 @@ grassCheck(
 		, 'slope' => [.06, .16]
 		, 'above' => [.5, 2.]
 		, 'bare' => []
+		, 'grow' => []
 		, 'top' => null
 		, 'wind' => .08
 	]
@@ -159,10 +161,14 @@ grassCheck(grassRefused(['bare' => ['sand', 'sand']] + $prairie), 'Bare layers a
 grassCheck(grassRefused(['bare' => ['']] + $prairie), 'A bare layer has an id');
 grassCheck(grassRefused(['bare' => 'sand'] + $prairie), 'Bare layers are a list');
 
-grassCheck(grassRefused([
-	'bare' => array_map(fn($n) => "layer-$n", range(1, 33))
+grassCheck(grassRefused(['bare' => array_map(fn($n) => "layer-$n", range(1, 7))] + $prairie), 'At most six layers');
+grassCheck(grassRefused(['bare' => ['sand'], 'grow' => ['sand']] + $prairie), 'Grass cannot grow where it keeps off');
+grassCheck(grassRefused(['grow' => 'sand'] + $prairie), 'Grow layers are a list');
+
+grassCheck(GrassShells::check([
+	'grow' => ['scrub']
 ] + $prairie
-), 'At most 32 bare layers'
+)['grow'] === ['scrub'], 'Grass can grow on named layers'
 );
 
 grassCheck(
@@ -300,47 +306,92 @@ grassCheck(
 	, 'Weather never changes the spacing of the blade lattice'
 );
 
-// Grass keeps off the layers a style names as bare, and follows them when they are edited or removed.
+// Grass keeps off the layers a style names as bare, and grows only on those it names to grow on, by each layer's own
+// height and slope limits. It follows a layer when the layer is edited or removed.
 $coast = (new TerrainPhonics\Landscape(['preset' => 'coast']))->recipe();
 $layers = TerrainPhonics\SurfaceLayers::landscape($coast, new TerrainAppearance([]));
-$sand = current(array_filter($layers->layers, static fn(array $row): bool => $row['id'] === 'sand'));
+
+$row = static fn(SurfaceLayers $stack, string $id): array|false
+	=> current(array_filter($stack->layers, static fn(array $row): bool => $row['id'] === $id));
+
+$sand = $row($layers, 'sand');
 $cleared = GrassShells::clear(GrassShells::style('coast'), $layers);
 
 grassCheck(
-	$sand !== false && $cleared['above'] === [$sand['high'] + .5 * $sand['fade'], $sand['high'] + .9 * $sand['fade']]
-	, 'Coast grass starts where half the sand has faded and is full where a tenth is left'
+	$sand !== false && $cleared['layers'] === [
+		[
+			0.
+			, $sand['low']
+			, $sand['high']
+			, $sand['fade']
+			, 1.
+			, $sand['slopeLow']
+			, $sand['slopeHigh']
+			, $sand['slopeFade']
+		]
+	]
+	, 'Coast grass keeps off the sand by the sand\'s heights above the water and its slopes'
 );
 
 grassCheck(
-	$cleared['above'][0] > 10. && GrassShells::style('coast')['above'] === [.5, 2.]
-	, 'The sand reaches well above the grass\'s own start'
+	$cleared['above'] === GrassShells::style('coast')['above']
+	, 'Keeping off a layer leaves the grass\'s own start above the water alone'
 );
 
 $rows = $layers->layers;
 
-foreach($rows as $n => $row) if($row['id'] === 'sand') $rows[$n] = ['high' => 1., 'fade' => 2.] + $row;
+foreach($rows as $n => $one) if($one['id'] === 'sand') $rows[$n] = ['high' => 1., 'fade' => 2.] + $one;
 
-$lower = new TerrainPhonics\SurfaceLayers($rows, $layers->fields, $layers->bounce);
+$lower = new SurfaceLayers($rows, $layers->fields, $layers->bounce);
 
 grassCheck(
-	GrassShells::clear(GrassShells::style('coast'), $lower)['above'] === [2., 2.8]
-	, 'Lowering the sand lowers the grass'
+	GrassShells::clear(GrassShells::style('coast'), $lower)['layers'][0][2] === 1.
+	&& GrassShells::clear(GrassShells::style('coast'), $lower)['layers'][0][3] === 2.
+	, 'Lowering the sand lowers where the grass keeps off'
 );
 
-$none = new TerrainPhonics\SurfaceLayers(
-	array_values(array_filter($rows, static fn(array $row): bool => $row['id'] !== 'sand'))
+$none = new SurfaceLayers(
+	array_values(array_filter($rows, static fn(array $one): bool => $one['id'] !== 'sand'))
 	, $layers->fields
 	, $layers->bounce
 );
 
 grassCheck(
 	GrassShells::clear(GrassShells::style('coast'), $none) === GrassShells::style('coast')
-	, 'Without sand the grass keeps its own start'
+	, 'Without sand the grass follows no layer'
 );
 
 grassCheck(
 	GrassShells::clear(GrassShells::style('mountain'), $layers) === GrassShells::style('mountain')
-	, 'A style with no bare layers is left alone'
+	, 'A style that names no layers is left alone'
+);
+
+$rock = $row($layers, 'exposed-rock');
+$growing = GrassShells::clear(GrassShells::check(['grow' => ['exposed-rock']] + GrassShells::style('coast')), $layers);
+
+// The layers come in stack order: the rock the grass grows on, then the sand it keeps off.
+grassCheck(
+	$rock !== false && count($growing['layers']) === 2 && $growing['layers'][0][0] === 1.
+	&& $growing['layers'][0][5] === $rock['slopeLow'] && $growing['layers'][0][4] === 0.
+	&& $growing['layers'][1][0] === 0.
+	, 'Grass can grow only on a layer, by its slopes and its heights above sea level'
+);
+
+$rockGrass = GrassShells::check(['grow' => ['exposed-rock']] + GrassShells::style('coast'));
+$lifted = GrassShells::clear($rockGrass, $layers, 25.);
+
+grassCheck(
+	$lifted['layers'][0][1] === $rock['low'] + 25. && $lifted['layers'][1][2] === $sand['high']
+	, 'A raised journey landscape lifts heights above sea level, not heights above the water'
+);
+
+$regionSource = (new ReflectionClass(GrassShells::class))->getReflectionConstant('REGIONS')->getValue();
+
+grassCheck(
+	str_contains($grassSource, 'layerShare(0, vec3(vWorld.x, vGround, vWorld.z), steep)')
+	&& str_contains($regionSource, 'uLayerBands[' . 3 * GrassShells::MOST_LAYERS . ']')
+	&& str_contains($regionSource, 'i < ' . GrassShells::MOST_LAYERS . ';')
+	, 'The shader holds each landscape\'s followed layers and applies them where the grass grows'
 );
 
 grassCheck(GrassShells::clear(null, $layers) === null, 'Where no grass grows there is nothing to clear');
