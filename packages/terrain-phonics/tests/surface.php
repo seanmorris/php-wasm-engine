@@ -1917,7 +1917,8 @@ $legacyHeights = [
 
 foreach($legacyHeights as $name => $heights)
 {
-	$form = new Recipe(Recipe::showcase($name));
+	// These coastal fixtures predate the east-west showcase orientation. Saved recipes retain their original axes.
+	$form = new Recipe(in_array($name, Recipe::COASTS, true) ? ['preset' => $name] : Recipe::showcase($name));
 
 	foreach([[735,-517],[-1058,900],[12517,-13752]] as $i => $point)
 	terrainNear($form->height(...$point), $heights[$i], 1e-7, "Legacy $name sample $i");

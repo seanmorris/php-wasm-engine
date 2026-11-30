@@ -6,7 +6,9 @@ require dirname(__DIR__, 3) . '/autoload.php';
 require dirname(__DIR__) . '/autoload.php';
 
 use TerrainPhonics\GrassShells;
+use TerrainPhonics\MaterialShader;
 use TerrainPhonics\Recipe;
+use TerrainPhonics\SurfaceLayers;
 use TerrainPhonics\TerrainAppearance;
 
 $checks = 0;
@@ -97,7 +99,6 @@ grassCheck(
 		, 'lean' => .45
 		, 'slope' => [.06, .16]
 		, 'above' => [.5, 2.]
-		, 'bare' => []
 		, 'top' => null
 		, 'wind' => .08
 	]
@@ -143,27 +144,13 @@ foreach(['slope', 'above', 'top'] as $key)
 
 grassCheck(GrassShells::check(['top' => null] + $prairie)['top'] === null, 'Grass can grow at any elevation');
 grassCheck(grassRefused(['colour' => 1] + $prairie), 'An unknown setting is refused');
+grassCheck(grassRefused(['bare' => ['sand']] + $prairie), 'Which layers grow grass is up to the layers');
 grassCheck(grassRefused(array_diff_key($prairie, ['height' => 0])), 'Height is required');
 grassCheck(grassRefused(['height' => '1'] + $prairie), 'A setting is a number, not text');
 grassCheck(grassRefused(['height' => NAN] + $prairie), 'A setting is a finite number');
 grassCheck(grassRefused(['tip' => [1, 1]] + $prairie), 'The tip has three colors');
 grassCheck(grassRefused(['tip' => ['r' => 1, 'g' => 1, 'b' => 1]] + $prairie), 'The tip is a list');
 
-grassCheck(GrassShells::check([
-	'bare' => ['sand', 'wet-silt']
-] + $prairie
-)['bare'] === ['sand', 'wet-silt'], 'Grass keeps off named layers'
-);
-
-grassCheck(grassRefused(['bare' => ['sand', 'sand']] + $prairie), 'Bare layers are named once');
-grassCheck(grassRefused(['bare' => ['']] + $prairie), 'A bare layer has an id');
-grassCheck(grassRefused(['bare' => 'sand'] + $prairie), 'Bare layers are a list');
-
-grassCheck(grassRefused([
-	'bare' => array_map(fn($n) => "layer-$n", range(1, 33))
-] + $prairie
-), 'At most 32 bare layers'
-);
 
 grassCheck(
 	!grassRefused([
@@ -300,52 +287,174 @@ grassCheck(
 	, 'Weather never changes the spacing of the blade lattice'
 );
 
-// Grass keeps off the layers a style names as bare, and follows them when they are edited or removed.
+// Each surface layer says whether grass grows on it. The grass follows the lowest layer without grass and every layer
+// above it, by their own height and slope limits, from the bottom up.
 $coast = (new TerrainPhonics\Landscape(['preset' => 'coast']))->recipe();
-$layers = TerrainPhonics\SurfaceLayers::landscape($coast, new TerrainAppearance([]));
-$sand = current(array_filter($layers->layers, static fn(array $row): bool => $row['id'] === 'sand'));
+$layers = SurfaceLayers::landscape($coast, new TerrainAppearance([]));
+
+$row = static fn(SurfaceLayers $stack, string $id): array|false
+	=> current(array_filter($stack->layers, static fn(array $row): bool => $row['id'] === $id));
+
+$sand = $row($layers, 'sand');
+$snow = $row($layers, 'snow');
 $cleared = GrassShells::clear(GrassShells::style('coast'), $layers);
 
 grassCheck(
-	$sand !== false && $cleared['above'] === [$sand['high'] + .5 * $sand['fade'], $sand['high'] + .9 * $sand['fade']]
-	, 'Coast grass starts where half the sand has faded and is full where a tenth is left'
+	$sand !== false && $sand['grass'] === false && $snow['grass'] === false && $row($layers, 'grass')['grass'] === true
+	, 'Coast grass does not grow on its sand or snow, and grows on its grassland'
 );
 
 grassCheck(
-	$cleared['above'][0] > 10. && GrassShells::style('coast')['above'] === [.5, 2.]
-	, 'The sand reaches well above the grass\'s own start'
+	$cleared['layers'] === [
+		[
+			0.
+			, $sand['low']
+			, $sand['high']
+			, $sand['fade']
+			, 1.
+			, $sand['slopeLow']
+			, $sand['slopeHigh']
+			, $sand['slopeFade']
+		]
+		, [
+			0.
+			, $snow['low']
+			, $snow['high']
+			, $snow['fade']
+			, 0.
+			, $snow['slopeLow']
+			, $snow['slopeHigh']
+			, $snow['slopeFade']
+		]
+	]
+	, 'The grass follows the sand, by its heights above the water, and the snow above it, leaving out the banded layer'
+);
+
+grassCheck(
+	$cleared['above'] === GrassShells::style('coast')['above']
+	, 'Following layers leaves the grass\'s own start above the water alone'
 );
 
 $rows = $layers->layers;
 
-foreach($rows as $n => $row) if($row['id'] === 'sand') $rows[$n] = ['high' => 1., 'fade' => 2.] + $row;
+foreach($rows as $n => $one) if($one['id'] === 'sand') $rows[$n] = ['high' => 1., 'fade' => 2.] + $one;
 
-$lower = new TerrainPhonics\SurfaceLayers($rows, $layers->fields, $layers->bounce);
-
-grassCheck(
-	GrassShells::clear(GrassShells::style('coast'), $lower)['above'] === [2., 2.8]
-	, 'Lowering the sand lowers the grass'
-);
-
-$none = new TerrainPhonics\SurfaceLayers(
-	array_values(array_filter($rows, static fn(array $row): bool => $row['id'] !== 'sand'))
-	, $layers->fields
-	, $layers->bounce
-);
+$lower = new SurfaceLayers($rows, $layers->fields, $layers->bounce);
 
 grassCheck(
-	GrassShells::clear(GrassShells::style('coast'), $none) === GrassShells::style('coast')
-	, 'Without sand the grass keeps its own start'
+	GrassShells::clear(GrassShells::style('coast'), $lower)['layers'][0][2] === 1.
+	&& GrassShells::clear(GrassShells::style('coast'), $lower)['layers'][0][3] === 2.
+	, 'Lowering the sand lowers where the grass gives way to it'
 );
 
+$growing = ['grass' => true, 'patternGrass' => true];
+$everywhere = array_map(static fn(array $one): array => $growing + $one, $layers->layers);
+$all = new SurfaceLayers($everywhere, $layers->fields, $layers->bounce);
+
 grassCheck(
-	GrassShells::clear(GrassShells::style('mountain'), $layers) === GrassShells::style('mountain')
-	, 'A style with no bare layers is left alone'
+	GrassShells::clear(GrassShells::style('coast'), $all) === GrassShells::style('coast')
+	, 'Where grass grows on every layer the grass follows none'
+);
+
+// A layer's pattern color may keep the grass off where the pattern shows, as red earth between scrub would.
+$spotted = $everywhere;
+$spotted[0] = ['pattern' => 'mottle', 'patternGrass' => false] + $spotted[0];
+$half = GrassShells::clear(GrassShells::style('coast'), new SurfaceLayers($spotted, $layers->fields, $layers->bounce));
+$plain = $spotted;
+$plain[0] = ['pattern' => 'none'] + $plain[0];
+
+grassCheck(
+	$half['layers'][0][0] === .5
+	&& GrassShells::clear(GrassShells::style('coast'), new SurfaceLayers($plain, $layers->fields, $layers->bounce))
+		=== GrassShells::style('coast')
+	, 'Past the mask a patterned layer grows half its grass when only its base color grows it, and a plain layer keeps'
+		. ' its own'
+);
+
+$saved = [];
+
+foreach($layers->layers as $one)
+{
+	unset($one['patternGrass']);
+	$saved[] = $one;
+}
+
+$restored = new SurfaceLayers($saved, $layers->fields, $layers->bounce);
+
+grassCheck(
+	array_column($restored->layers, 'patternGrass') === array_column($restored->layers, 'grass')
+	, 'A saved layer without a pattern color answer grows grass on it as on its base color'
+);
+
+try
+{
+	new SurfaceLayers([['patternGrass' => 1] + $layers->layers[0]], $layers->fields, $layers->bounce);
+	$refused = false;
+} catch(\InvalidArgumentException)
+{
+	$refused = true;
+}
+
+grassCheck($refused, 'Whether grass grows on a pattern color is yes or no');
+
+$terrainSource = file_get_contents(dirname(__DIR__) . '/shaders/terrain.frag');
+// A plain stack runs the shared layer loop. Shrubs make the stack compile layer by layer.
+$simpleSource = MaterialShader::assemble($terrainSource, new SurfaceLayers($spotted, $layers->fields, $layers->bounce));
+$shrubs = $spotted;
+$shrubs[1] = ['field' => 'shrubs'] + $shrubs[1];
+$shrubLayers = new SurfaceLayers($shrubs, $layers->fields, $layers->bounce);
+$compiledSource = MaterialShader::assemble($terrainSource, $shrubLayers);
+
+grassCheck(
+	str_contains($simpleSource, 'float grows=layerGrass(i,pos,normal,footprint,beddingHeight,beddingPixel);')
+	&& str_contains($simpleSource, 'materialGrass=mix(materialGrass,grows,mask*layerVisibility(i));')
+	&& str_contains($simpleSource, 'return mix(base,spotted,layerPatternWeight(layer,')
+	&& str_contains(
+		$compiledSource
+		, 'materialGrass=mix(materialGrass,mix(uLayerGrass[i],uLayerPatternGrass[i],(.55+.45*pattern)),amount);'
+	)
+	&& str_contains($compiledSource, 'color = vec4(materialGrass,0.,0.,1.);')
+	, 'The grass mask takes each color\'s answer in the share its pattern shows'
+);
+
+$rockLayers = $layers->layers;
+
+foreach($rockLayers as $n => $one) $rockLayers[$n]['grass'] = $one['id'] === 'exposed-rock';
+
+$rockStack = new SurfaceLayers($rockLayers, $layers->fields, $layers->bounce);
+$rockOnly = GrassShells::clear(GrassShells::style('coast'), $rockStack);
+
+grassCheck(
+	count($rockOnly['layers']) === 4 && array_column($rockOnly['layers'], 0) === [0., 1., 0., 0.]
+	, 'Grass can grow on one layer alone, followed from the base up'
+);
+
+$lifted = GrassShells::clear(GrassShells::style('coast'), $layers, 25.);
+
+grassCheck(
+	$lifted['layers'][1][1] === $snow['low'] + 25. && $lifted['layers'][0][2] === $sand['high']
+	, 'A raised journey landscape lifts heights above sea level, not heights above the water'
+);
+
+$regionSource = (new ReflectionClass(GrassShells::class))->getReflectionConstant('REGIONS')->getValue();
+
+grassCheck(
+	str_contains($grassSource, 'surfaceShare(vec3(vWorld.x, vGround, vWorld.z), steep)')
+	&& str_contains($regionSource, 'texture(uGrassMask')
+	&& str_contains($regionSource, 'mix(layerShare(0, ground, steep), drawn')
+	&& str_contains($regionSource, 'uLayerBands[' . 3 * GrassShells::MOST_LAYERS . ']')
+	&& str_contains($regionSource, 'n = ' . (GrassShells::MOST_LAYERS - 1) . ';')
+	, 'The shader holds each landscape\'s followed layers and works down them where the grass grows'
+);
+
+$mountain = SurfaceLayers::landscape((new Recipe(['preset' => 'mountain']))->values(), new TerrainAppearance([]));
+
+grassCheck(
+	$row($mountain, 'snow')['grass'] === true
+	, 'A patchy snow layer keeps its grass, since its limits cover the whole mountain'
 );
 
 grassCheck(GrassShells::clear(null, $layers) === null, 'Where no grass grows there is nothing to clear');
 
-foreach(GrassShells::PRESETS as $name => $style)
-grassCheck(is_array((GrassShells::style($name))['bare']), "The $name style lists its bare layers");
 
 echo "Terrain grass shells: $checks checks passed.\n";
