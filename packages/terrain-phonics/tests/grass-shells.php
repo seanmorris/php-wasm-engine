@@ -88,6 +88,22 @@ function grassRefused(array $style): bool
 $prairie = GrassShells::style('rolling-prairie');
 grassCheck(GrassShells::check($prairie) === $prairie, 'Checking complete settings returns them unchanged');
 
+foreach([-.1, .96, '0.5'] as $cutoff)
+{
+	try
+	{
+		GrassShells::check(['cutoff' => $cutoff] + $prairie);
+		$refused = false;
+	} catch(\InvalidArgumentException)
+	{
+		$refused = true;
+	}
+
+	grassCheck($refused, 'A cutoff outside 0 to .95, or not a number, is refused: ' . var_export($cutoff, true));
+}
+
+grassCheck(GrassShells::check(['cutoff' => .7] + $prairie)['cutoff'] === .7, 'A cutoff in range is kept');
+
 grassCheck(
 	GrassShells::check(['height' => 1, 'density' => 10, 'tip' => [1, 1, 1]])
 	=== [
@@ -101,6 +117,7 @@ grassCheck(
 		, 'above' => [.5, 2.]
 		, 'top' => null
 		, 'wind' => .08
+		, 'cutoff' => 0.
 	]
 	, 'Left-out settings take the preset defaults, and whole numbers become floats'
 );
@@ -439,7 +456,9 @@ grassCheck(
 $regionSource = (new ReflectionClass(GrassShells::class))->getReflectionConstant('REGIONS')->getValue();
 
 grassCheck(
-	str_contains($grassSource, 'surfaceShare(vec3(vWorld.x, vGround, vWorld.z), steep)')
+	str_contains($grassSource, 'layerCut(0, surfaceShare(vec3(vWorld.x, vGround, vWorld.z), steep))')
+	&& str_contains($grassSource, 'layerCut(r, layerShare(r, vec3(vWorld.x, vGround, vWorld.z), steep))')
+	&& str_contains($regionSource, 'smoothstep(cutoff - .03, cutoff + .03, share)')
 	&& str_contains($regionSource, 'texture(uGrassMask')
 	&& str_contains($regionSource, 'mix(layerShare(0, ground, steep), drawn')
 	&& str_contains($regionSource, 'uLayerBands[' . 3 * GrassShells::MOST_LAYERS . ']')
