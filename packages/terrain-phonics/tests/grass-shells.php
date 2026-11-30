@@ -6,6 +6,7 @@ require dirname(__DIR__, 3) . '/autoload.php';
 require dirname(__DIR__) . '/autoload.php';
 
 use TerrainPhonics\GrassShells;
+use TerrainPhonics\MaterialShader;
 use TerrainPhonics\Recipe;
 use TerrainPhonics\SurfaceLayers;
 use TerrainPhonics\TerrainAppearance;
@@ -346,12 +347,74 @@ grassCheck(
 	, 'Lowering the sand lowers where the grass gives way to it'
 );
 
-$everywhere = array_map(static fn(array $one): array => ['grass' => true] + $one, $layers->layers);
+$growing = ['grass' => true, 'patternGrass' => true];
+$everywhere = array_map(static fn(array $one): array => $growing + $one, $layers->layers);
 $all = new SurfaceLayers($everywhere, $layers->fields, $layers->bounce);
 
 grassCheck(
 	GrassShells::clear(GrassShells::style('coast'), $all) === GrassShells::style('coast')
 	, 'Where grass grows on every layer the grass follows none'
+);
+
+// A layer's pattern color may keep the grass off where the pattern shows, as red earth between scrub would.
+$spotted = $everywhere;
+$spotted[0] = ['pattern' => 'mottle', 'patternGrass' => false] + $spotted[0];
+$half = GrassShells::clear(GrassShells::style('coast'), new SurfaceLayers($spotted, $layers->fields, $layers->bounce));
+$plain = $spotted;
+$plain[0] = ['pattern' => 'none'] + $plain[0];
+
+grassCheck(
+	$half['layers'][0][0] === .5
+	&& GrassShells::clear(GrassShells::style('coast'), new SurfaceLayers($plain, $layers->fields, $layers->bounce))
+		=== GrassShells::style('coast')
+	, 'Past the mask a patterned layer grows half its grass when only its base color grows it, and a plain layer keeps'
+		. ' its own'
+);
+
+$saved = [];
+
+foreach($layers->layers as $one)
+{
+	unset($one['patternGrass']);
+	$saved[] = $one;
+}
+
+$restored = new SurfaceLayers($saved, $layers->fields, $layers->bounce);
+
+grassCheck(
+	array_column($restored->layers, 'patternGrass') === array_column($restored->layers, 'grass')
+	, 'A saved layer without a pattern color answer grows grass on it as on its base color'
+);
+
+try
+{
+	new SurfaceLayers([['patternGrass' => 1] + $layers->layers[0]], $layers->fields, $layers->bounce);
+	$refused = false;
+} catch(\InvalidArgumentException)
+{
+	$refused = true;
+}
+
+grassCheck($refused, 'Whether grass grows on a pattern color is yes or no');
+
+$terrainSource = file_get_contents(dirname(__DIR__) . '/shaders/terrain.frag');
+// A plain stack runs the shared layer loop. Shrubs make the stack compile layer by layer.
+$simpleSource = MaterialShader::assemble($terrainSource, new SurfaceLayers($spotted, $layers->fields, $layers->bounce));
+$shrubs = $spotted;
+$shrubs[1] = ['field' => 'shrubs'] + $shrubs[1];
+$shrubLayers = new SurfaceLayers($shrubs, $layers->fields, $layers->bounce);
+$compiledSource = MaterialShader::assemble($terrainSource, $shrubLayers);
+
+grassCheck(
+	str_contains($simpleSource, 'float grows=layerGrass(i,pos,normal,footprint,beddingHeight,beddingPixel);')
+	&& str_contains($simpleSource, 'materialGrass=mix(materialGrass,grows,mask*layerVisibility(i));')
+	&& str_contains($simpleSource, 'return mix(base,spotted,layerPatternWeight(layer,')
+	&& str_contains(
+		$compiledSource
+		, 'materialGrass=mix(materialGrass,mix(uLayerGrass[i],uLayerPatternGrass[i],(.55+.45*pattern)),amount);'
+	)
+	&& str_contains($compiledSource, 'color = vec4(materialGrass,0.,0.,1.);')
+	, 'The grass mask takes each color\'s answer in the share its pattern shows'
 );
 
 $rockLayers = $layers->layers;
