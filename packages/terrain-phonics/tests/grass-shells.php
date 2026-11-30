@@ -88,6 +88,34 @@ function grassRefused(array $style): bool
 $prairie = GrassShells::style('rolling-prairie');
 grassCheck(GrassShells::check($prairie) === $prairie, 'Checking complete settings returns them unchanged');
 
+foreach([-.1, .96, '0.5'] as $cutoff)
+{
+	try
+	{
+		GrassShells::check(['cutoff' => $cutoff] + $prairie);
+		$refused = false;
+	} catch(\InvalidArgumentException)
+	{
+		$refused = true;
+	}
+
+	grassCheck($refused, 'A cutoff outside 0 to .95, or not a number, is refused: ' . var_export($cutoff, true));
+}
+
+grassCheck(GrassShells::check(['cutoff' => .7] + $prairie)['cutoff'] === .7, 'A cutoff in range is kept');
+
+$coastRecipe = (new Recipe(Recipe::showcase('paamayim-nekudotayim')))->values();
+$coastLook = new TerrainAppearance(TerrainAppearance::PRESET_DEFAULTS['paamayim-nekudotayim'] ?? []);
+$redEarth = null;
+
+foreach(SurfaceLayers::landscape($coastRecipe, $coastLook)->layers as $row)
+if($row['id'] === 'red-earth') $redEarth = $row;
+
+grassCheck(
+	GrassShells::style('paamayim-nekudotayim')['cutoff'] === .6 && !$redEarth['grass'] && $redEarth['patternGrass']
+	, 'Paamayim Nekudotayim keeps its grass off the red of the red earth and grows it full or not at all'
+);
+
 grassCheck(
 	GrassShells::check(['height' => 1, 'density' => 10, 'tip' => [1, 1, 1]])
 	=== [
@@ -101,6 +129,7 @@ grassCheck(
 		, 'above' => [.5, 2.]
 		, 'top' => null
 		, 'wind' => .08
+		, 'cutoff' => 0.
 	]
 	, 'Left-out settings take the preset defaults, and whole numbers become floats'
 );
@@ -439,7 +468,12 @@ grassCheck(
 $regionSource = (new ReflectionClass(GrassShells::class))->getReflectionConstant('REGIONS')->getValue();
 
 grassCheck(
-	str_contains($grassSource, 'surfaceShare(vec3(vWorld.x, vGround, vWorld.z), steep)')
+	str_contains($grassSource, 'grid += bladeWarp(grid);')
+	&& str_contains($grassSource, 'siteMost = max(site, layerCut(0, surfaceShare(vec3(reached.x, vGround, reached.y), steep)));')
+	&& str_contains($grassSource, 'tall *= layerCut(0, surfaceShare(vec3(foot.x, vGround, foot.y), steep))/max(siteMost, .001);')
+	&& str_contains($grassSource, 'layerCut(0, surfaceShare(vec3(vWorld.x, vGround, vWorld.z), steep))')
+	&& str_contains($grassSource, 'layerCut(r, layerShare(r, vec3(vWorld.x, vGround, vWorld.z), steep))')
+	&& str_contains($regionSource, 'smoothstep(cutoff - .03, cutoff + .03, share)')
 	&& str_contains($regionSource, 'texture(uGrassMask')
 	&& str_contains($regionSource, 'mix(layerShare(0, ground, steep), drawn')
 	&& str_contains($regionSource, 'uLayerBands[' . 3 * GrassShells::MOST_LAYERS . ']')
@@ -450,8 +484,31 @@ grassCheck(
 $mountain = SurfaceLayers::landscape((new Recipe(['preset' => 'mountain']))->values(), new TerrainAppearance([]));
 
 grassCheck(
-	$row($mountain, 'snow')['grass'] === true
-	, 'A patchy snow layer keeps its grass, since its limits cover the whole mountain'
+	$row($mountain, 'snow')['grass'] === false && $row($mountain, 'shore')['grass'] === false
+	&& $row($mountain, 'talus-fans')['grass'] === false && $row($mountain, 'meadow')['grass'] === true
+	, 'Patchy snow, shore and scree keep the grass off, since the grass follows their patches'
+);
+
+$steppe = SurfaceLayers::landscape(
+	(new Recipe(['preset' => 'high-desert-steppe']))->values()
+	, new TerrainAppearance([])
+);
+
+grassCheck(
+	$row($steppe, 'sagebrush')['grass'] && !$row($steppe, 'sagebrush')['patternGrass']
+	&& GrassShells::style('black-sand-coast')['cutoff'] === .5 && GrassShells::style('boreal-lakes')['cutoff'] === .5
+	, 'Sagebrush keeps grass off the soil between its bushes, and two landscapes grow grass full or not at all'
+);
+
+$steppeSource = MaterialShader::assemble($terrainSource, $steppe);
+
+grassCheck(
+	$row($steppe, 'dry-washes')['mask'] === 'washes' && !$row($steppe, 'dry-washes')['grass']
+	&& $row($steppe, 'wash-banks')['mask'] === 'wash-banks' && $row($steppe, 'wash-banks')['grass']
+	&& $row($steppe, 'basin-flats')['grass'] && !$row($steppe, 'basin-flats')['patternGrass']
+	&& str_contains($steppeSource, '#define MASK_WASHES') && str_contains($steppeSource, 'float washBed')
+	&& !str_contains($compiledSource, '#define MASK_WASHES')
+	, 'Steppe draws bare washes with shrubby banks across bunchgrass flats, and only a surface with washes works them out'
 );
 
 grassCheck(GrassShells::clear(null, $layers) === null, 'Where no grass grows there is nothing to clear');
