@@ -253,4 +253,34 @@ $a->step(1 / 30, 1, .2, new Water, $terrain, 0);
 $b->step(1 / 60, 1, .2, new Water, $terrain, 0);
 $b->step(1 / 60, 1, .2, new Water, $terrain, 1 / 60);
 $expect(abs($a->state()['z'] - $b->state()['z']) < 1e-12, 'fixed substeps agree across frame partitions');
+$sea = TerrainPhonics\Water::windSea([1, .35], .38, 7);
+$rms = sqrt(array_sum(array_map(static fn(array $wave): float => $wave['amplitude'] ** 2 / 2, $sea)));
+$lengths = array_column($sea, 'wavelength');
+$wind = atan2(.35, 1);
+
+$turn = static fn(array $wave): float => abs(atan2($wave['direction'][1], $wave['direction'][0]) - $wind);
+$turns = array_map($turn, $sea);
+$distinct = array_unique(array_map(static fn(float $length): string => sprintf('%.3f', $length), $lengths));
+
+$expect(
+	count($sea) === TerrainPhonics\Water::MAX_WAVES && abs($rms - .38) < 1e-9 && max($lengths) < 55
+	&& min($lengths) > 4 && count($distinct) === count($sea)
+	&& max($turns) <= deg2rad(40) + 1e-9 && $sea === TerrainPhonics\Water::windSea([1, .35], .38, 7)
+	&& $sea !== TerrainPhonics\Water::windSea([1, .35], .38, 8)
+	, 'a wind sea is eight distinct waves within 40 degrees of the wind at the asked height, the same for a seed'
+);
+
+$windy = new TerrainPhonics\Water(0, $sea, 1.);
+$windy->setWaveScale(.5);
+$chop = $windy->uniforms()['chop'];
+$plain = (new TerrainPhonics\Water)->uniforms();
+$waves = $windy->uniforms()['chopWaves'];
+
+$expect(
+	abs($chop[2] - .5) < 1e-12 && abs(hypot($chop[0], $chop[1]) - 1) < 1e-9 && $plain['chop'][2] === 0.
+	&& $plain['chopWaves'] === [] && count($waves) === TerrainPhonics\Water::CHOP_WAVES
+	&& abs(hypot($waves[0][0], $waves[0][1]) * $waves[0][3] - 1) < 1e-9 && abs($waves[5][2]) <= 2 * M_PI
+	, 'the short chop runs with the first wave, scales with the waves and is packed for the shader; plain water has none'
+);
+
 echo "Water and watercraft: {$checks} checks passed\n";
