@@ -104,6 +104,18 @@ foreach([-.1, .96, '0.5'] as $cutoff)
 
 grassCheck(GrassShells::check(['cutoff' => .7] + $prairie)['cutoff'] === .7, 'A cutoff in range is kept');
 
+$coastRecipe = (new Recipe(Recipe::showcase('paamayim-nekudotayim')))->values();
+$coastLook = new TerrainAppearance(TerrainAppearance::PRESET_DEFAULTS['paamayim-nekudotayim'] ?? []);
+$redEarth = null;
+
+foreach(SurfaceLayers::landscape($coastRecipe, $coastLook)->layers as $row)
+if($row['id'] === 'red-earth') $redEarth = $row;
+
+grassCheck(
+	GrassShells::style('paamayim-nekudotayim')['cutoff'] === .6 && !$redEarth['grass'] && $redEarth['patternGrass']
+	, 'Paamayim Nekudotayim keeps its grass off the red of the red earth and grows it full or not at all'
+);
+
 grassCheck(
 	GrassShells::check(['height' => 1, 'density' => 10, 'tip' => [1, 1, 1]])
 	=== [
