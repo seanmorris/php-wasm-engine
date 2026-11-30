@@ -376,7 +376,9 @@ grassCheck(
 $regionSource = (new ReflectionClass(GrassShells::class))->getReflectionConstant('REGIONS')->getValue();
 
 grassCheck(
-	str_contains($grassSource, 'layerShare(0, vec3(vWorld.x, vGround, vWorld.z), steep)')
+	str_contains($grassSource, 'surfaceShare(vec3(vWorld.x, vGround, vWorld.z), steep)')
+	&& str_contains($regionSource, 'texture(uGrassMask')
+	&& str_contains($regionSource, 'mix(layerShare(0, ground, steep), drawn')
 	&& str_contains($regionSource, 'uLayerBands[' . 3 * GrassShells::MOST_LAYERS . ']')
 	&& str_contains($regionSource, 'n = ' . (GrassShells::MOST_LAYERS - 1) . ';')
 	, 'The shader holds each landscape\'s followed layers and works down them where the grass grows'
