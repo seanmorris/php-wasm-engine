@@ -469,6 +469,8 @@ $regionSource = (new ReflectionClass(GrassShells::class))->getReflectionConstant
 
 grassCheck(
 	str_contains($grassSource, 'grid += bladeWarp(grid);')
+	&& str_contains($grassSource, 'siteMost = max(site, layerCut(0, surfaceShare(vec3(reached.x, vGround, reached.y), steep)));')
+	&& str_contains($grassSource, 'tall *= layerCut(0, surfaceShare(vec3(foot.x, vGround, foot.y), steep))/max(siteMost, .001);')
 	&& str_contains($grassSource, 'layerCut(0, surfaceShare(vec3(vWorld.x, vGround, vWorld.z), steep))')
 	&& str_contains($grassSource, 'layerCut(r, layerShare(r, vec3(vWorld.x, vGround, vWorld.z), steep))')
 	&& str_contains($regionSource, 'smoothstep(cutoff - .03, cutoff + .03, share)')
@@ -496,6 +498,17 @@ grassCheck(
 	$row($steppe, 'sagebrush')['grass'] && !$row($steppe, 'sagebrush')['patternGrass']
 	&& GrassShells::style('black-sand-coast')['cutoff'] === .5 && GrassShells::style('boreal-lakes')['cutoff'] === .5
 	, 'Sagebrush keeps grass off the soil between its bushes, and two landscapes grow grass full or not at all'
+);
+
+$steppeSource = MaterialShader::assemble($terrainSource, $steppe);
+
+grassCheck(
+	$row($steppe, 'dry-washes')['mask'] === 'washes' && !$row($steppe, 'dry-washes')['grass']
+	&& $row($steppe, 'wash-banks')['mask'] === 'wash-banks' && $row($steppe, 'wash-banks')['grass']
+	&& $row($steppe, 'basin-flats')['grass'] && !$row($steppe, 'basin-flats')['patternGrass']
+	&& str_contains($steppeSource, '#define MASK_WASHES') && str_contains($steppeSource, 'float washBed')
+	&& !str_contains($compiledSource, '#define MASK_WASHES')
+	, 'Steppe draws bare washes with shrubby banks across bunchgrass flats, and only a surface with washes works them out'
 );
 
 grassCheck(GrassShells::clear(null, $layers) === null, 'Where no grass grows there is nothing to clear');
