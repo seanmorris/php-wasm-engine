@@ -481,8 +481,20 @@ grassCheck(
 $mountain = SurfaceLayers::landscape((new Recipe(['preset' => 'mountain']))->values(), new TerrainAppearance([]));
 
 grassCheck(
-	$row($mountain, 'snow')['grass'] === true
-	, 'A patchy snow layer keeps its grass, since its limits cover the whole mountain'
+	$row($mountain, 'snow')['grass'] === false && $row($mountain, 'shore')['grass'] === false
+	&& $row($mountain, 'talus-fans')['grass'] === false && $row($mountain, 'meadow')['grass'] === true
+	, 'Patchy snow, shore and scree keep the grass off, since the grass follows their patches'
+);
+
+$steppe = SurfaceLayers::landscape(
+	(new Recipe(['preset' => 'high-desert-steppe']))->values()
+	, new TerrainAppearance([])
+);
+
+grassCheck(
+	$row($steppe, 'sagebrush')['grass'] && !$row($steppe, 'sagebrush')['patternGrass']
+	&& GrassShells::style('black-sand-coast')['cutoff'] === .5 && GrassShells::style('boreal-lakes')['cutoff'] === .5
+	, 'Sagebrush keeps grass off the soil between its bushes, and two landscapes grow grass full or not at all'
 );
 
 grassCheck(GrassShells::clear(null, $layers) === null, 'Where no grass grows there is nothing to clear');
