@@ -468,7 +468,8 @@ grassCheck(
 $regionSource = (new ReflectionClass(GrassShells::class))->getReflectionConstant('REGIONS')->getValue();
 
 grassCheck(
-	str_contains($grassSource, 'layerCut(0, surfaceShare(vec3(vWorld.x, vGround, vWorld.z), steep))')
+	str_contains($grassSource, 'grid += bladeWarp(grid);')
+	&& str_contains($grassSource, 'layerCut(0, surfaceShare(vec3(vWorld.x, vGround, vWorld.z), steep))')
 	&& str_contains($grassSource, 'layerCut(r, layerShare(r, vec3(vWorld.x, vGround, vWorld.z), steep))')
 	&& str_contains($regionSource, 'smoothstep(cutoff - .03, cutoff + .03, share)')
 	&& str_contains($regionSource, 'texture(uGrassMask')
