@@ -117,6 +117,22 @@ $expect(
 	, 'The enlarged disk ends at its angular radius and retains the integrated solar irradiance.'
 );
 
+$solar->setDiskSize(150., 100.);
+$expect(abs($solar->uniforms()['angularRadius'] - .00935 * 1.5) < 1e-12
+	&& $solar->sky([sin(.012),cos(.012),0.])[0] > 1000., 'At the zenith only the base disk size applies.');
+$solar->setSun([1.,0.,0.]);
+$solar->setMoonPhase(Atmosphere::SYNODIC_MONTH / 4.);
+$expect(abs($solar->uniforms()['angularRadius'] - .00935 * 3.) < 1e-12, 'At the horizon the extra size is multiplicative.');
+$moon = $solar->moon();
+$expect($moon['direction'][1] > .26 && abs($moon['angularRadius'] - .00935 * 1.5) < 1e-12,
+	'A high moon keeps its own size while the sun is on the horizon.');
+$solar->setSun([1.,.1,0.]);
+$expect($solar->uniforms()['angularRadius'] < .00935 * 3. && $solar->uniforms()['angularRadius'] > .00935 * 1.5,
+	'The extra size eases between the horizon and 15 degrees.');
+$solar->setDiskSize(100., 0.);
+$expect($solar->moon()['angularRadius'] === .00935 && $solar->uniforms()['angularRadius'] === .00935,
+	'Neutral settings restore both authored disks.');
+
 $mist = ['bottom' => 100.,'top' => 120.,'density' => 5.,'color' => '#ff0000'];
 $upper = ['bottom' => 105.,'top' => 130.,'density' => 2.,'color' => '#0000ff'];
 $air = new Atmosphere($vacuum + ['layers' => [$mist,$upper]]);
