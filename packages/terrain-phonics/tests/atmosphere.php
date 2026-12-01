@@ -476,4 +476,31 @@ $changed = $live->transmittanceLut(64, 16, 24);
 $expect($changed['generation'] > $expected['generation'] && $changed['bytes'] !== $expected['bytes'],
 	'A haze edit rejects the stale arrival table and preserves the local generation.');
 
+$sky = new TerrainPhonics\Atmosphere;
+$dot = static fn(array $a, array $b): float => $a[0] * $b[0] + $a[1] * $b[1] + $a[2] * $b[2];
+$angle = static fn(array $a, array $b): float => rad2deg(acos(max(-1., min(1., $dot($a, $b)))));
+$sky->setSun([0., -.21, 1.]);
+$full = $sky->moon();
+$expect($angle($full['direction'], [0., .21 / sqrt(1.0441), -1. / sqrt(1.0441)]) < 12. && $full['lit'] > .99,
+	'A full moon sits nearly opposite the sun and is fully lit.');
+$expect($full['direction'][1] > .1 && $sky->moonlight() > .998,
+	'With the sun 12 degrees down a full moon is up and keeps the whole night fill.');
+$sky->setMoonPhase(0.);
+$new = $sky->moon();
+$expect($angle($new['direction'], [0., -.21 / sqrt(1.0441), 1. / sqrt(1.0441)]) > 4.9 && $new['lit'] < .002,
+	'A new moon passes beside the sun, never over it, and is dark.');
+$expect(abs($sky->moonlight() - .35) < 1e-9, 'A new moon leaves 35% of the night fill.');
+$sky->setMoonPhase(TerrainPhonics\Atmosphere::SYNODIC_MONTH / 4);
+$quarter = $sky->moon();
+$expect(abs($quarter['lit'] - .5) < .05, 'At first quarter about half the disc is lit.');
+$frame = $quarter['direction'];
+$expect(abs($dot($quarter['up'], $frame)) < 1e-9 && abs($dot($quarter['right'], $frame)) < 1e-9
+	&& abs($dot($quarter['up'], $quarter['right'])) < 1e-9, 'The disc axes lie across the line of sight.');
+$sky->setSun([0., sin(.9599311), -cos(.9599311)]);
+$atPole = $sky->moon();
+$expect(abs($dot($atPole['up'], $atPole['direction'])) < 1e-9, 'A moon at the pole still has disc axes.');
+$refused = false;
+try { $sky->setMoonPhase(30.); } catch(InvalidArgumentException) { $refused = true; }
+$expect($refused, 'A phase past one synodic month is refused.');
+
 echo "Atmosphere: {$checks} checks passed\n";
