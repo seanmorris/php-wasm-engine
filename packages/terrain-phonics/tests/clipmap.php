@@ -776,6 +776,33 @@ $graded->queue([
 $graded->commit();
 $shoulders = new RoadsideDetail($graded->roads());
 
+// The same opposing banks, one along each diagonal, viewed from either driving direction.
+$diagonalRoad = static fn(array $points) => ['width' => 36., '_road' => ['radius' => 34., 'samples' => $points]];
+$directionMap = static function(array $roads): ?array {
+	$work = (new RoadsideDetail($roads))->diagonalMap(1.);
+	foreach($work as $_) {}
+	return $work->getReturn();
+};
+$rising = [[-512.,0.,-512.],[0.,0.,0.],[512.,0.,512.]];
+$falling = [[-512.,0.,512.],[-256.,0.,256.]];
+check($directionMap([$diagonalRoad($falling)]) === null, 'A descending bank already follows the regular strips.');
+$map = $directionMap([$diagonalRoad($rising),$diagonalRoad($falling)]);
+check($map === $directionMap([$diagonalRoad(array_reverse($rising)),$diagonalRoad(array_reverse($falling))]),
+	'The terrain triangulation is independent of driving direction.');
+$codeAt = static fn(int $x,int $z) => ord($map['bytes'][($z-$map['origin'][1])*$map['width']+$x-$map['origin'][0]]);
+check(($codeAt(-6,-6) & 1) === 1 && ($codeAt(-6,5) & 1) === 0 && $map['level'] === 6,
+	'Opposing diagonal roads use opposite faces, including west of the origin.');
+for($z=$map['origin'][1]; $z<$map['origin'][1]+$map['height']; $z++)
+for($x=$map['origin'][0]; $x<$map['origin'][0]+$map['width']; $x++) {
+	$code = $codeAt($x,$z);
+	for($i=0; $i<4; $i++) {
+		$parent = ($code >> ($i+2)) & 1;
+		$bisected = ((($x >> $i) ^ ($z >> $i)) & 1) !== $parent;
+		if($bisected) check((($code >> ($i+1)) & 1) === $parent, 'A refined face preserves its parent diagonal.');
+	}
+}
+
+
 function shoulderWeight(RoadsideDetail $mask, array $focus, int $x, int $z): int
 {
 	$window = RoadsideDetail::window($focus, 100.);

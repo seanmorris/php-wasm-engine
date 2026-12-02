@@ -565,7 +565,15 @@ test(
 				gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([255]));
 				gl.uniform1i(loc('uRoadsideMask'), 2);
 				gl.uniform3f(loc('uParentSafe'), 0, 0, 40);
-				let pad = 0;
+				// The four world tiles straddle the origin and choose different road directions.
+				gl.activeTexture(gl.TEXTURE3);
+				gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 16, 4, 0, gl.RED, gl.UNSIGNED_BYTE,
+					Uint8Array.from({length:64}, (_,i) => (i%16 < 8) === (i < 32) ? 3 : 0));
+				gl.uniform1i(loc('uRoadDiagonals'), 3);
+				gl.uniform2i(loc('uDiagonalOrigin'), -8, -2);
+				let pad = 0, oriented = false;
 
 				function draw(gridTexture, step, minX, minZ, span, hasParent)
 				{
@@ -577,11 +585,11 @@ test(
 					gl.uniform2f(loc('uEyeCell'), 2/step, 2/step);
 					gl.uniform1i(loc('uHasParent'), hasParent);
 					gl.uniform2i(loc('uRingMin'), minX, minZ);
-					gl.uniform2i(loc('uDrawCell'), minX, minZ);
+					gl.uniform4i(loc('uDrawCell'), minX, minZ, oriented ? span : 0, oriented ? 4-Math.log2(step) : -4);
 					gl.uniform1f(loc('uRoadsidePad'), hasParent ? pad : 0);
 					gl.uniform2i(loc('uRingMax'), minX+span, minZ+span);
 					gl.uniform1i(loc('uSpan'), hasParent ? span-2*pad : span);
-					gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2*(span+1), span);
+					gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, oriented ? 4 : 2*(span+1), oriented ? span*span : span);
 				}
 
 				function capture(fineX, fineZ)
@@ -598,7 +606,8 @@ test(
 				}
 
 				// The same eye can exchange the X edge, the Z edge, or both at this point.
-				return [[false,0],[true,0],[false,4],[true,4]].map(([ink,extra]) => {
+				return [false,true].flatMap(rotate => [[false,0],[true,0],[false,4],[true,4]].map(([ink,extra]) => {
+					oriented = rotate;
 					pad = extra;
 					gl.uniform1i(loc('uTestInk'), Number(ink));
 					const parent = capture(null), before = capture(-12, -12);
@@ -612,8 +621,8 @@ test(
 						for(const after of moved) largest = Math.max(largest, Math.abs(before[i]-after[i]));
 					}
 
-					return {ink,pad,detailed,largest};
-				});
+					return {ink,pad,oriented,detailed,largest};
+				}));
 			}, terrain
 			);
 
