@@ -38,6 +38,7 @@ foreach([
 	, 'GL_FRAMEBUFFER_COMPLETE'
 	, 'GL_SCISSOR_TEST', 'GL_DITHER'
 	, 'GL_LINEAR', 'GL_LINEAR_MIPMAP_LINEAR'
+	, 'GL_TRIANGLE_STRIP', 'GL_TEXTURE_BINDING_2D', 'GL_RG8', 'GL_RG'
 ] as $i => $name) if(!defined($name)) define($name, $i + 1);
 $GLOBALS['terrainGl'] = [
 	'next' => 1
@@ -2356,7 +2357,8 @@ renderCheck(
  * @return void Leaves the stub's ownership as a real restoration would.
  */
 $spotRestore = static function() use ($spotScene): void {
-	$expired = [...renderGet($spotScene, 'textures'), ...renderGet($spotScene, 'heightTexture')];
+	$expired = [...renderGet($spotScene, 'textures'), ...renderGet($spotScene, 'heightTexture'),
+		...renderGet($spotScene, 'moonImage')];
 	$spotScene->restore();
 	terrainGlDelete('textures', $expired);
 };
@@ -2922,7 +2924,6 @@ foreach($styles as [$recipe, $style])
 foreach([
 	'GL_RGBA32F'
 	, 'GL_R8'
-	, 'GL_TRIANGLE_STRIP'
 	, 'GL_RGB'
 	, 'GL_TEXTURE2'
 	, 'GL_COLOR_BUFFER_BIT'
@@ -2996,6 +2997,22 @@ foreach([1,2] as $stamp) {
 }
 $samples->close();
 $probe->close();
+
+$ridge = new Landscape(['preset' => 'mountain', 'worldSize' => 8192, 'spacing' => 1]);
+$ridgeScene = new Scene($ridge, new Water, new Atmosphere);
+$eye = new Camera;
+$ridgeScene->update(1 / 60, $eye);
+foreach([[1.,1281,721,641,361], [2.,1281,721,961,541], [.5,1281,721,641,361]] as [$quality,$w,$h,$sw,$sh]) {
+	$ridgeScene->quality = $quality;
+	$ridgeScene->render($eye, $w, $h, 0.);
+	renderCheck(renderGet($ridgeScene, 'surfaceSamples')?->fits($sw, $sh)
+		&& renderGet($ridgeScene, 'materialFields') === null, 'Standalone alpine material uses the expected sample grid.');
+}
+$ridgeScene->render($eye, 640, 360, 0.);
+renderCheck(renderGet($ridgeScene, 'surfaceSamples') === null,
+	'Small viewports evaluate the alpine material directly.');
+$ridgeScene->close();
+$ridge->close();
 
 // A driver can look sideways while the finest ring leads the signed travel direction.
 $land = new Landscape(['preset' => 'canyon','spacing' => 1,'worldSize' => 8192]);

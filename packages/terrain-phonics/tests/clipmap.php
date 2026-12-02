@@ -751,6 +751,19 @@ foreach([.5, 1., 2.] as $quality)
 }
 
 check(Clipmap::roadsidePad(76, 32.) === 0, 'Very coarse grids skip roadside processing entirely.');
+$ridgeRecipe = (new Recipe(['preset' => 'mountain', 'spacing' => 1]))->values();
+foreach([.5, 1.] as $quality) {
+	foreach([false,true] as $driving) {
+		$spans = Clipmap::spans($ridgeRecipe, $quality, $driving, true);
+		// Four-meter triangles can resolve both shoulders across the mountain circuit's 30 m pavement.
+		$reach = ($spans[2] / 2 - Clipmap::transition($spans[2])) * 4.;
+		check($reach >= ($quality < .75 ? 128. : 176.), 'The bend ahead stays detailed in driving and free flight.');
+	}
+}
+check(Clipmap::spans($ridgeRecipe, 2., true, true) === Clipmap::spans($ridgeRecipe, 2., true),
+	'Detailed roads keep their native mesh.');
+check(Clipmap::spans($canyonRecipe, 1., false, true) === Clipmap::spans($canyonRecipe, 1.),
+	'Balanced cliff rings already resolve the road corridor.');
 $graded = new Landscape(['worldSize' => 512, 'spacing' => 1]);
 
 $graded->queue([
