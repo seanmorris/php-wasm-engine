@@ -3161,6 +3161,11 @@ $programs = $GLOBALS['terrainProgramCreations'];
 $drive->drawChart([0.,0.], 0., false, 640, 360, [0.,0.,1.]);
 renderCheck(!renderGet($drive,'sampleMaterials') && $GLOBALS['terrainProgramCreations'] === $programs,
 	'The minimap keeps the driving viewport shader variant on a small screen.');
+$diagonal = M_SQRT2 * $fork->recipe()['worldSize'];
+foreach([0., M_PI/4] as $bearing) {
+	renderCheck($drive->drawChart([0.,0.], $bearing, true, 640, 360, [0.,0.,1.], fixedSpan:$diagonal) === $diagonal,
+		'A course spanning the world diagonal fits in the rotating overview even when facing north.');
+}
 $fork->close();
 $drive->close();
 $departure->close();
