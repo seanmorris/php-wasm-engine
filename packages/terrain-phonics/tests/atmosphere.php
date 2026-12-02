@@ -468,9 +468,27 @@ for($tick = 0; $tick < 6000; $tick++)
 }
 
 $expect(
-	$starts === range(0, 5) && $sky->starVisibility() === 0.
+	count(array_unique($starts)) === 6 && count($starts) === 6 && $sky->starVisibility() === 0.
 	, 'Six meteors per minute independent of ordinary star brightness'
 );
+
+// At a long elapsed time a fractional rate changing on every frame used to run the streak backwards.
+$fullRate = new TerrainPhonics\Starfield(0., 0., 60.);
+$star = $fullRate;
+for($i=0; $i<60; $i++) {
+	$t = 600. + ($i + .25) / 60.;
+	$star = $star->withControls(0., 0., 8.424 - $i * .002, $t);
+	$expect($star->meteor($t) === $fullRate->meteor($t), 'Editing the rate preserves the scheduled flight.');
+	$restored = new TerrainPhonics\Starfield(...$star->snapshot($t));
+	$expect($star->meteor($t) === $restored->meteor($t), 'Seeking restores the same flight and progress.');
+}
+$sky->stars = $fullRate->withControls(0., 0., 0., 600.5);
+$expect($sky->stars->meteor(600.5) !== null && $sky->starsMoving(600.99,600.5)
+	&& $sky->stars->meteor(601.5) === null, 'Switching off lets the last streak finish and erase.');
+$rare = new TerrainPhonics\Starfield(0.,0.,.5);
+$count = 0;
+for($second=0; $second<60000; $second++) if($rare->meteor($second + .5) !== null) $count++;
+$expect(abs($count - 500) < 75, 'Half a meteor per minute produces about 500 streaks in 1000 minutes.');
 
 $sky->stars = new TerrainPhonics\Starfield;
 $expect($sky->stars->meteor(1.) === null && !$sky->starsMoving(12., 11.), 'Default sky is steady between frames');
