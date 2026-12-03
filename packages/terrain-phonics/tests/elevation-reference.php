@@ -321,15 +321,16 @@ $authored = [
 ];
 
 foreach(['coast','painted-badlands','canyon','fork'] as $name)
+foreach([false,true] as $flip)
 {
-	$parameters = $authored + ['preset' => $name === 'fork' ? 'coast' : $name];
+	$parameters = ['flipNorthSouth' => $flip] + $authored + ['preset' => $name === 'fork' ? 'coast' : $name];
 
 	if($name === 'fork')
 	$parameters['join'] = [
 		'version' => 2
 		, 'span' => 32768
 		, 'destinations' => [
-			['preset' => 'painted-badlands','detailShape' => -.6,'gullyDepth' => 2.]
+			['preset' => 'painted-badlands','detailShape' => -.6,'gullyDepth' => 2.,'flipNorthSouth' => $flip]
 			, ['preset' => 'emerald-ridges']
 		]
 	];
@@ -369,8 +370,9 @@ foreach(['coast','painted-badlands','canyon','fork'] as $name)
 
 // Check the eight scenery neighbors, their shared edges and distant tangential continuations on the GPU.
 foreach([0., 37.] as $angle)
+foreach([false,true] as $flip)
 {
-	$recipe = new Recipe(['worldSize' => 8192, 'coastBearing' => $angle, 'coastOffset' => 512.,
+	$recipe = new Recipe(['flipNorthSouth' => $flip, 'worldSize' => 8192, 'coastBearing' => $angle, 'coastOffset' => 512.,
 		'heightScale' => 0., 'detailAmplitude' => 0., 'coastWidth' => 1800.] + Recipe::showcase('coast'));
 	$r = $recipe->values();
 	$noise = new Noise($r['seed']);
@@ -387,8 +389,9 @@ foreach([0., 37.] as $angle)
 			$at=$x+$i;
 			$edgeX=$smooth((abs($at)-4096.)/$r['transitionWidth']);
 			$edgeZ=$smooth((abs($z)-4096.)/$r['transitionWidth']);
-			$b=$noise->sample(31.+.0005*$at,7.+.0005*$z)[0];
-			$inland=($at*cos($a)+$z*sin($a)-512.)/1800.+.45*$b;
+			$localZ=$flip ? -$z : $z;
+			$b=$noise->sample(31.+.0005*$at,7.+.0005*$localZ)[0];
+			$inland=($at*cos($a)+$localZ*sin($a)-512.)/1800.+.45*$b;
 			$ocean=$smooth((-$inland-.15)/1.05);
 			$land=$smooth(($inland-.15)/1.05);
 			$row[]=(1.-(1.-$edgeX)*(1.-$edgeZ))*(($land*(16.+8.*$b)) - $ocean*(100.+45.*abs($b)));

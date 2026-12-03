@@ -130,6 +130,7 @@ test((advanced ? 'Authored terrain: ' : '')+(joined
 					{
 
 						const opt = name => loc(name + 'Set' + (r.join ? '[' + i + ']' : ''));
+						gl.uniform1f(opt('uNorthSouth'), form.flipNorthSouth ? -1 : 1);
 						gl.uniform1f(opt('uCoastShift'), (form.coastOffset ?? 0) / form.coastWidth);
 						gl.uniform4fv(opt('uMacroAxes'), axes[i].macro);
 						gl.uniform4fv(opt('uDetailCoast'), [...axes[i].rotation,...axes[i].coast]);
@@ -219,7 +220,7 @@ test((advanced ? 'Authored terrain: ' : '')+(joined
 					? '\n#define JOINED_TERRAIN'
 					: ''
 				) + (advanced
-					? '\n#define FORM_AXES\n#define COAST_PROFILE\n#define DETAIL_SHAPE\n#define GULLY_CUT' + (joined ? '' : '\n#define COAST_SURROUND')
+					? '\n#define FLIP_NS\n#define FORM_AXES\n#define COAST_PROFILE\n#define DETAIL_SHAPE\n#define GULLY_CUT' + (joined ? '' : '\n#define COAST_SURROUND')
 					: ''
 				)
 			)

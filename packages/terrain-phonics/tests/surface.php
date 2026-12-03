@@ -49,12 +49,18 @@ foreach(Recipe::PRESETS as $preset)
 	$original = new Recipe(['preset' => $preset]);
 	$shifted = new Recipe(['preset' => $preset, 'noiseOffsetX' => 4051.125, 'noiseOffsetZ' => -712.75]);
 	$r = $original->values();
+	$mirrored = new Recipe(['flipNorthSouth'=>true] + $shifted->values());
+	terrainCheck(!array_key_exists('flipNorthSouth',$r) && $r===(new Recipe(['flipNorthSouth'=>false]+$r))->values(), 'Default orientation retains the portable recipe');
 	terrainCheck($r['noiseOffsetX'] === 0.0 && $r['noiseOffsetZ'] === 0.0, 'Legacy presets default to zero offsets');
 
 	foreach([[0,0],[-23.5,77.125],[16384,-16384]] as [$x,$z])
 	{
 		$u = $x + 4051.125;
 		$v = $z - 712.75;
+		[$h,$dx,$dz] = $shifted->coarse($x,-$z);
+		terrainCheck($mirrored->height($x,$z)===$shifted->height($x,-$z)
+			&& $mirrored->coarse($x,$z)===[$h,$dx,-$dz], 'Reflect local heights and the north/south slope for '.$preset);
+		terrainCheck($mirrored->regionalBounds([$x,$z,$x+8,$z+8])===$shifted->regionalBounds([$x,-$z-8,$x+8,-$z]), 'Reflect ray bounds for '.$preset);
 
 		terrainCheck(
 			$shifted->coarse($x, $z) === $original->coarse($u, $v)
@@ -73,6 +79,7 @@ foreach(Recipe::PRESETS as $preset)
 	}
 }
 
+terrainReject(fn() => new Recipe(['flipNorthSouth'=>'false']), 'Orientation must be a boolean');
 terrainReject(fn() => new Recipe(['noiseOffsetX' => INF]), 'Non-finite noise offset rejected');
 terrainReject(fn() => new Recipe(['noiseOffsetZ' => -65000]), 'Out-of-range noise offset rejected');
 

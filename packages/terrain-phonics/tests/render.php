@@ -2835,7 +2835,7 @@ $appearanceScene->setLandscape(new Landscape([
 $appearanceScene->render($appearanceCamera, 320, 200, 0);
 
 renderCheck(
-	$sent('uMaterialOrigin') === [-124.5,0.,73.25]
+	$sent('uMaterialOrigin') === [-124.5,0.,73.25,1.]
 	, 'a replacement landscape translates surface patterns with its heights'
 );
 
