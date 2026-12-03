@@ -207,6 +207,8 @@ Other things in the sky and on the ground come and go with the same controls. Ea
 
 Some controls are kept with the weather but drawn or sounded by the caller, which knows where its own cars and listeners are. `Scene::strikes()` lists the lightning strikes lit in the last frame drawn, nearest first: a name that stays the same while the strike is lit, the point it lands on and the point it leaves the cloud at. A caller can sound each one's thunder from that list. The `thunder`, `thunderStrike`, `thunderCarry`, `thunderMuffle`, `thunderBass` and `thunderRoll` controls are there for it to shape the sound by distance. In the same way `mist`, `mistRise`, `mistSeconds` and `mistNear` are for the spray a caller's cars lift from a wet road, and `lampHalos` for the glow fog spreads round their lamps.
 
+At night a haze layer is taken to glow with as much of the night sky's light as it hides. Land lost in a dense layer and the sky behind it fade to the same dim glow.
+
 ### Surface materials
 
 `SurfaceLayers::landscape($recipe, $appearance)` returns the editable material recipe used by the ground and the minimap. Assign a replacement to `Scene::$layers`. The stack holds up to sixteen ordered layers with stable IDs. Heights, slope, water level, dipping beds, noise and an earlier layer’s mask can restrict coverage. A parent can be given by ID or by its earlier index.

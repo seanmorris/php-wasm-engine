@@ -266,7 +266,7 @@
     "shaders/atmosphere-cache.frag": "sha256-Wrv2L/9lf1k4MenhxLSiFlFrAVlGxNpES4DR59qGpZA=",
     "shaders/atmosphere-cache.glsl": "sha256-toJPJ6AvToS6HeZeZZilfOAMvzEgdjok4Q+qlC081Yc=",
     "shaders/atmosphere-cache.vert": "sha256-PLZNQSgmA7jrQJciz3lq3RuaYjOZOy1t613EZE7JORQ=",
-    "shaders/atmosphere.glsl": "sha256-hMWcKD/PIUAGS5yhwUgehV2X+5JS4jsHtNnfxwG1nuk=",
+    "shaders/atmosphere.glsl": "sha256-epEEXpbLqPxOahwWf6VCHHpLQLftZmnGfgGvvjiXYII=",
     "shaders/aurora-blur.frag": "sha256-yMofjioOFTqeYkoqvnh172ltQ1Up1AuQCs6uH/1EjwM=",
     "shaders/aurora-columns.frag": "sha256-AYZSV29wsgZEZs6bGCT6F45n5qVCeEIDobbSmpfQnRg=",
     "shaders/aurora-composite.frag": "sha256-r/N8deU1Ly3ALa7Wf8TrMg/pIGfrm00UhQlH9Vh/cvo=",
