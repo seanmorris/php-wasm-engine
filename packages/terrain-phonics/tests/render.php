@@ -2109,6 +2109,24 @@ $replayOptics->close();
 $optics->bind($skyProgram, [1., 1., 1.], 1.);
 renderCheck([$GLOBALS['textureUnits'][$tableUnit], $GLOBALS['textureUnits'][$galaxyUnit]] === $bindings[0],
 	'Returning to the live sky restores its textures even when its uniforms are unchanged');
+$rainWeather = new \TerrainPhonics\Weather;
+$skyWeather = new \TerrainPhonics\WeatherRenderer;
+$sampleOptics = static function(string $effect, array $edit) use ($rainWeather, $skyWeather, $optics): array {
+	$eye = new Camera;
+	$eye->yaw = $eye->pitch = 0.;
+	$sun = [0., .2, ($effect === 'bow' ? 1. : -1.) * sqrt(.96)];
+	$rainWeather->edit($edit + ['coverage'=>55., 'kind'=>'rain', 'intensity'=>100., 'sunRays'=>100.], 1.);
+	$skyWeather->prepare($rainWeather, 1., 0., .2);
+	$optics->prepare($eye, 800, 600, $sun, false, false, $rainWeather->controls(), $skyWeather);
+	return renderGet($optics, $effect);
+};
+renderCheck($sampleOptics('bow', ['intensity'=>.001])[0] < .00001 && $sampleOptics('bow', ['coverage'=>97.999])[0] < .00001
+	&& $sampleOptics('bow', [])[0] > .5, 'A rainbow fades through drizzle and the last gaps in an overcast sky');
+$fullRays = $sampleOptics('rays', [])[3];
+$faintRays = $sampleOptics('rays', ['sunRays'=>1.])[3];
+renderCheck(abs($faintRays[3] - .01 * $fullRays[3]) < 1.e-8 && $sampleOptics('rays', ['sunRays'=>0.]) === [],
+	'Shadows fade with the sun ray control before its overlay switches off');
+$skyWeather->close();
 $optics->close();
 
 $weatherScene->weather = new \TerrainPhonics\Weather;
