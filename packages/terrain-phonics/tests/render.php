@@ -39,6 +39,7 @@ foreach([
 	, 'GL_SCISSOR_TEST', 'GL_DITHER'
 	, 'GL_LINEAR', 'GL_LINEAR_MIPMAP_LINEAR'
 	, 'GL_TRIANGLE_STRIP', 'GL_TEXTURE_BINDING_2D', 'GL_RG8', 'GL_RG', 'GL_REPEAT', 'GL_ONE_MINUS_DST_COLOR'
+	, 'GL_R8'
 ] as $i => $name) if(!defined($name)) define($name, $i + 1);
 $GLOBALS['terrainGl'] = [
 	'next' => 1
@@ -184,7 +185,7 @@ function glUniform4fv(...$args): void{if(isset($GLOBALS['terrainGlCalls'])) $GLO
 
 function glUniformMatrix4fv(...$args): void{}
 
-function glActiveTexture(...$args): void{}
+function glActiveTexture(int $unit): void{$GLOBALS['activeTextureUnit'] = $unit - GL_TEXTURE0;}
 
 function glBindVertexArray(...$args): void{}
 
@@ -201,7 +202,11 @@ function glEnableVertexAttribArray(...$args): void{}
 
 function glVertexAttribPointer(...$args): void{}
 
-function glBindTexture(...$args): void{$GLOBALS['boundTexture'] = $args[1] ?? 0;}
+function glBindTexture(...$args): void
+{
+	$GLOBALS['boundTexture'] = $args[1] ?? 0;
+	$GLOBALS['textureUnits'][$GLOBALS['activeTextureUnit'] ?? 0] = $GLOBALS['boundTexture'];
+}
 
 function glTexParameteri(...$args): void{}
 
@@ -2082,6 +2087,49 @@ $water->setLevel($bed);
 $scene->render($camera, 800, 600, 1);
 renderCheck($scene->showsWater(), 'the water pass keeps a shoreline at the height bound');
 $water->setLevel(0);
+
+// The live view and demo playback keep separate sky textures on the same GPU context.
+$fogSky = new Atmosphere;
+$weatherScene = new Scene($surface, new Water, $fogSky, useClipmap: false);
+$weatherScene->update(0., $camera);
+$skyProgram = renderGet($weatherScene, 'skyProgram');
+$optics = new \TerrainPhonics\SkyOptics;
+$replayOptics = new \TerrainPhonics\SkyOptics;
+$tableUnit = \TerrainPhonics\SkyOptics::TABLE_UNIT;
+$galaxyUnit = \TerrainPhonics\SkyOptics::GALAXY_UNIT;
+$bindings = [];
+foreach([$optics, $replayOptics] as $sky)
+{
+	$sky->prepare($camera, 800, 600, [0., 1., 0.], true, true);
+	$sky->bind($skyProgram, [1., 1., 1.], 1.);
+	$bindings[] = [$GLOBALS['textureUnits'][$tableUnit], $GLOBALS['textureUnits'][$galaxyUnit]];
+}
+renderCheck($bindings[0] !== $bindings[1], 'Replay allocates independent sky tables and galaxy textures');
+$replayOptics->close();
+$optics->bind($skyProgram, [1., 1., 1.], 1.);
+renderCheck([$GLOBALS['textureUnits'][$tableUnit], $GLOBALS['textureUnits'][$galaxyUnit]] === $bindings[0],
+	'Returning to the live sky restores its textures even when its uniforms are unchanged');
+$optics->close();
+
+$weatherScene->weather = new \TerrainPhonics\Weather;
+$weatherScene->weather->edit(['blowSand'=>75, 'wind'=>20], 1.);
+$weatherScene->render($camera, 800, 600, 1.);
+renderCheck($weatherScene->weatherMoving(2., 1.) && !$weatherScene->weatherMoving(1., 1.), 'Airborne sand animates a stationary view and stops with scene time');
+$weatherScene->quality = .5;
+$weatherScene->render($camera, 800, 600, 2.);
+renderCheck(!$weatherScene->weatherMoving(3., 2.), 'Economical detail leaves a dry, cloudless view idle');
+$weatherScene->quality = 1.;
+$weatherScene->weather->edit(['blowSand'=>0], 3.);
+$fogSky->setLayers([['density'=>.8]]);
+$weatherScene->update(0., $camera);
+$weatherScene->render($camera, 800, 600, 100.);
+$banks = renderGet($weatherScene, 'fogBanks');
+renderCheck($weatherScene->weatherMoving(101., 100.), 'Dense drifting banks keep their stationary view animated');
+$weatherScene->weather->edit(['heading'=>245., 'wind'=>0.], 100.);
+$weatherScene->render($camera, 800, 600, 100.);
+renderCheck(renderGet($weatherScene, 'fogBanks') === $banks && !$weatherScene->weatherMoving(101., 100.),
+	'Changing the wind anchors the bank position and calm air can idle');
+$weatherScene->close();
 
 // Spot lights validate as a whole list, keep the previous list on a failure, and pack twelve floats each.
 $spotLight = [
