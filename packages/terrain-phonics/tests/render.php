@@ -38,7 +38,7 @@ foreach([
 	, 'GL_FRAMEBUFFER_COMPLETE'
 	, 'GL_SCISSOR_TEST', 'GL_DITHER'
 	, 'GL_LINEAR', 'GL_LINEAR_MIPMAP_LINEAR'
-	, 'GL_TRIANGLE_STRIP', 'GL_TEXTURE_BINDING_2D', 'GL_RG8', 'GL_RG'
+	, 'GL_TRIANGLE_STRIP', 'GL_TEXTURE_BINDING_2D', 'GL_RG8', 'GL_RG', 'GL_REPEAT', 'GL_ONE_MINUS_DST_COLOR'
 ] as $i => $name) if(!defined($name)) define($name, $i + 1);
 $GLOBALS['terrainGl'] = [
 	'next' => 1
@@ -208,6 +208,8 @@ function glTexParameteri(...$args): void{}
 function glGenerateMipmap(...$args): void{}
 
 function glTexImage2D(...$args): void{}
+
+function glTexStorage2D(...$args): void{}
 
 function glDisable(...$args): void{}
 
