@@ -17,7 +17,8 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 		, 'atmosphere.glsl'
 		, 'patch-grid.glsl'
 		, 'water-functions.glsl'
-		, 'water-optics.glsl'
+		, 'water-optics.glsl', 'weather.glsl', 'blowing.glsl', 'fog-banks.glsl'
+		, 'dither.glsl', 'moon-sky.glsl', 'sky-phenomena.glsl'
 		, 'spot-lights.glsl'
 		, 'retroreflection.glsl'
 		, 'shadows.vert'
@@ -42,6 +43,9 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 	const shaders = Object.fromEntries(names.map(name => [name
 		, readFileSync(new URL(`../shaders/${name}`, import.meta.url), 'utf8')
 	]));
+
+	shaders['water-optics.glsl'] = ['water-optics', 'weather', 'fog-banks', 'blowing', 'dither', 'moon-sky']
+		.map(name => shaders[name + '.glsl']).join('\n');
 
 	shaders['spot-lights.glsl'] = shaders['spot-lights.glsl'].replace(
 		'// RETROREFLECTION'
@@ -77,6 +81,8 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 
 			const includes = [
 				['// PATCH', 'patch-grid']
+				, ['// DITHER', 'dither']
+				, ['// PHENOMENA', 'sky-phenomena']
 				, ['// OPTICS', 'water-optics']
 				, ['// SPOT LIGHTS', 'spot-lights']
 			];
@@ -1675,7 +1681,7 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 			gl.enable(gl.BLEND);
 			gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
 
-			const starField = (visibility, yaw) => {
+			const starField = (visibility, yaw, bisector = [1, 0, 0]) => {
 				const c = Math.cos(yaw), s = Math.sin(yaw);
 
 				gl.uniformMatrix4fv(
@@ -1684,6 +1690,7 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 					, [c,0,s,s, 0,2,0,0, s,0,-c,-c, 0,0,-.5,0]
 				);
 
+				gl.uniform3fv(gl.getUniformLocation(stars, 'uCelestialBisector'), bisector);
 				gl.uniform1f(gl.getUniformLocation(stars, 'uStarVisibility'), visibility);
 				gl.clearColor(0, 0, 0, 1);
 				gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1695,6 +1702,8 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 			};
 
 			const night = starField(1, 0), dusk = starField(.5, 0), day = starField(0, 0);
+			const pole = 55 * Math.PI / 180;
+			const sunrise = starField(1, 0, [Math.SQRT1_2, Math.SQRT1_2*Math.cos(pole), Math.SQRT1_2*Math.sin(pole)]);
 			const turned = starField(1, 1.2), returned = starField(1, 0);
 			gl.uniform1f(gl.getUniformLocation(stars, 'uTwinkle'), 1);
 			gl.uniform1f(gl.getUniformLocation(stars, 'uStarTime'), .45);
@@ -1708,7 +1717,8 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 				litPixels
 				, twinkle: twinkling.some((v, i) => Math.abs(v-later[i])>12)
 				, rewind: rewound.every((v, i) => v===twinkling[i])
-				, belowHorizon: night.slice(0, 256*64).some(v => v > 1)
+				, belowHorizon: [night, sunrise].some(sky => sky.slice(0, 256*64).some(v => v > 1))
+				, sunTurn: sunrise.some((v, i) => Math.abs(v-night[i]) > 30)
 				, fade: dusk.every((v, i) => Math.abs(2*v-night[i]) <= 3)
 				, dayDark: day.every(v => v === 0)
 				, turned: turned.some((v, i) => Math.abs(v-night[i]) > 30)
@@ -1942,6 +1952,7 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 			gl.useProgram(bake);
 			const regions = [[16384,-32,17,4],[-8192,17,65535,73],[175,-16222,99,8]];
 			gl.uniform4fv(gl.getUniformLocation(bake, 'uRegions[0]'), regions.flat());
+			gl.uniform3f(gl.getUniformLocation(bake, 'uNorthSouth'), 1, 1, 1);
 			gl.uniform1f(gl.getUniformLocation(bake, 'uStep'), 2);
 
 			for(const x of [-8,0])
@@ -2081,6 +2092,16 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 			};
 		}, {data, shaders});
 
+		const stars = result.starChecks;
+		assert.ok(
+			stars.litPixels > 80 && stars.litPixels < 2500 && !stars.belowHorizon
+			, 'stars sparsely cover the visible sky'
+		);
+
+		assert.ok(stars.fade && stars.dayDark, 'stars fade through twilight and vanish by day');
+		assert.ok(stars.twinkle && stars.rewind, 'twinkle varies with simulation time and reproduces when rewound');
+		assert.ok(stars.sunTurn && stars.turned && stars.stable, 'stars follow the sun and return to the same sky pose');
+
 		assert.equal(result.junctionInk, 0, 'A center dash cannot spill sideways across the junction');
 
 		for(const [level,bank,transition,cliff,reverseCliff] of result.stripeCuts)
@@ -2193,7 +2214,6 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 			);
 		}
 
-		const stars = result.starChecks;
 		const ice = result.iceSamples;
 
 		assert.equal(
@@ -2222,14 +2242,6 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 		for(const surface of ['road','submerged','covered'])
 		assert.equal(ice[surface][0], ice[surface][1], `${surface} covers the ice reflection`);
 
-		assert.ok(
-			stars.litPixels > 80 && stars.litPixels < 2500 && !stars.belowHorizon
-			, 'stars sparsely cover the visible sky'
-		);
-
-		assert.ok(stars.fade && stars.dayDark, 'stars fade through twilight and vanish by day');
-		assert.ok(stars.twinkle && stars.rewind, 'twinkle varies with simulation time and reproduces when rewound');
-		assert.ok(stars.turned && stars.stable, 'the star field is fixed to viewing directions');
 		assert.ok(result.transitionError < 1e-5, 'waves, wakes and shoreline depths match the morphing mesh');
 
 		const near = (a, b) => a.every((value, i) => Math.abs(value - b[i]) <= 1);

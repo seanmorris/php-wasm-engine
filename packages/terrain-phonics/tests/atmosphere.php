@@ -438,6 +438,20 @@ catch(InvalidArgumentException)
 }
 
 $sky = new Atmosphere;
+foreach([0., 5.5, 6., 12., 18., 23.99] as $hour)
+{
+	$angles = Atmosphere::sunAtHour($hour);
+	$a = deg2rad($angles['azimuth']); $e = deg2rad($angles['elevation']);
+	$sun = [sin($a)*cos($e), sin($e), cos($a)*cos($e)];
+	$sky->setSun($sun);
+	$expect(abs($sky->solarHour() - $hour) < 1e-9, 'A full day of sun angles round trips to the selected hour');
+	[$x, $y, $z] = $sky->celestialBisector();
+	$expect(abs($x*$x + $y*$y + $z*$z - 1.) < 1e-12, 'Celestial rotation preserves angular distances');
+	// Reflect the east axis twice and check its projected east component throughout the day.
+	$expect(abs(2. * $x * $x - 1. - cos($hour * M_PI / 12.)) < 1e-10, 'The stellar frame turns once per solar day');
+}
+$expect(Atmosphere::sunAtHour(6.)['azimuth'] === 90. && Atmosphere::sunAtHour(18.)['azimuth'] === 270.,
+	'Sunrise is east and sunset is west');
 $sky->setSun([1.,.04,0.]);
 $expect($sky->starVisibility() === 0., 'Default field waits until sunset');
 $sky->stars = new TerrainPhonics\Starfield(200., 100., 0.);
