@@ -319,9 +319,10 @@ final class MenuRenderer
 
 		if($this->showHints)
 		{
+			$reset = $this->resettable($rows[$menu->selected] ?? null) ? '   Hold ❸ Reset' : '';
 			$hints = $menu->editor
 				? 'ENTER / ESC Finish   CTRL+A Select all'
-				: '✚ Move   ⓿ Select   ❶ Back' . ($this->resettable($rows[$menu->selected] ?? null) ? '   Hold ❸ Reset' : '');
+				: '✚ Move   ⓿ Select   ❶ Back' . $reset;
 
 			$this->text(
 				$hints
