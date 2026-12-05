@@ -551,4 +551,21 @@ $refused = false;
 try { $sky->setMoonPhase(30.); } catch(InvalidArgumentException) { $refused = true; }
 $expect($refused, 'A phase past one synodic month is refused.');
 
+// A road can use the opposite map bearing while authored time and the lunar phase stay geographic.
+$sky = new Atmosphere;
+$sky->setSun([1., .13, .2]);
+$sky->setMoonPhase(5.);
+$hour = $sky->solarHour();
+$moon = $sky->moon();
+$light = $sky->sky([1., .13, .2]);
+$sky->reverseNorth = true;
+
+$expect(
+	$sky->solarHour() === $hour && $sky->sky([-1., .13, -.2]) === $light
+	, 'Changing map bearing rotates the lit horizon at the same local hour.'
+);
+
+foreach(['direction','up','right'] as $axis)
+$expect($sky->moon()[$axis] === $sky->mapDirection($moon[$axis]), 'The whole lunar disc shares the map bearing.');
+
 echo "Atmosphere: {$checks} checks passed\n";

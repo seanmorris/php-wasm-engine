@@ -150,4 +150,13 @@ $unheld = new Weather;
 $unheld->restore($before, 930.);
 equalWeather($unheld->controls()['hold'], 0);
 
+$wind = new Weather;
+$wind->edit(['heading' => 90., 'wind' => 20.], 0.);
+$east = $wind->offset(10.);
+$wind->reverseNorth = true;
+equalWeather($wind->controls()['heading'], 90.);
+equalWeather($wind->localHeading(), 270.);
+[$x, $z] = $wind->offset(10.);
+equalWeather(abs($east[0] + $x) + abs($east[1] + $z) < 1e-8, true);
+
 echo "Weather accumulation, clearing, edits, translation, restore, the road snow limit, set cover, set wetness and hold passed.\n";
