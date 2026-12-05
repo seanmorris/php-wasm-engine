@@ -254,7 +254,8 @@ final class MenuRenderer
 		$w = max(1, min($this->style['width'], $width - 16));
 		$rowHeight = 20 * $s;
 		$header = 24 * $s;
-		$footer = ($this->showHints ? 38 : 20) * $s;
+		// The hint line keeps a clear gap below the selected row's description, so the two never read as one block.
+		$footer = ($this->showHints ? 44 : 20) * $s;
 		$rows = $menu->rows();
 		$visible = max(1, (int)floor(($height - 16 - 2 * $pad - $header - $footer) / $rowHeight));
 		$count = min($visible, max(1, count($rows)));
@@ -318,14 +319,15 @@ final class MenuRenderer
 
 		if($this->showHints)
 		{
+			$reset = $this->resettable($rows[$menu->selected] ?? null) ? '   Hold ❸ Reset' : '';
 			$hints = $menu->editor
 				? 'ENTER / ESC Finish   CTRL+A Select all'
-				: '✚ Move   ⓿ Select   ❶ Back   Hold ❸ Reset';
+				: '✚ Move   ⓿ Select   ❶ Back' . $reset;
 
 			$this->text(
 				$hints
 				, $inner[0]
-				, $line + 18 * $s
+				, $line + 24 * $s
 				, $compactScale
 				, $color
 				, $inner
@@ -537,6 +539,17 @@ final class MenuRenderer
 		, array $color = [1, 1, 1, 1]
 	): void {
 		$this->renderHints([['text' => $hint, 'rect' => $rect, 'scale' => $scale]], $width, $height, $color);
+	}
+
+	/**
+	 * Tell whether holding Reset would change a row, so the hint line offers it only then.
+	 *
+	 * @param ?array $item The selected row, or null when nothing is selected.
+	 * @return bool True for an enabled row with a declared default or its own reset callback.
+	 */
+	private function resettable(?array $item): bool
+	{
+		return $item !== null && !$item['disabled'] && (isset($item['revert']) || array_key_exists('default', $item));
 	}
 
 	/**

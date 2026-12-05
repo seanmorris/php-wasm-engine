@@ -419,6 +419,14 @@ $pixels = glReadPixels(0, 0, 320, 180, GL_RGBA, GL_UNSIGNED_BYTE);
 $checks['standalone hint preserves negative top bearing'] = menuPixel($pixels, 20, 18) === 'ffff00ff';
 $hintRenderer->close();
 
+// Holding Reset only changes a row with a default or its own reset, so the hint line offers it only there.
+$resettable = Closure::bind(fn(?array $item): bool => $this->resettable($item), $renderer, MenuRenderer::class);
+$checks['reset hint only where holding reset changes the row'] = !$resettable(['disabled' => false, 'label' => 'Go'])
+	&& $resettable(['disabled' => false, 'default' => 50])
+	&& $resettable(['disabled' => false, 'revert' => fn() => null])
+	&& !$resettable(['disabled' => true, 'default' => 50])
+	&& !$resettable(null);
+
 $renderer->close();
 $checks['atlas released'] = !glIsTexture($renderer->atlas->texture);
 $error = glGetError();
