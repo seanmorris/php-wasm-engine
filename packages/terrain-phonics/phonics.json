@@ -312,7 +312,7 @@
     "shaders/overlay.vert": "sha256-uafy63FbvrX1/26jyiSydOcL/iisU+vmxNw5H/qlWT4=",
     "shaders/patch-grid.glsl": "sha256-DZML0W9Y3jV3Mqd9X3lpij5VGcGEX9dUepnt8bBmapg=",
     "shaders/precipitation.frag": "sha256-x4zcicWy1F92ku+5Cm3Bzgi2NX4jOTHLFUpfORcRwWA=",
-    "shaders/precipitation.vert": "sha256-hIy5/AyamNq2oPLMyyMIcCwYJFrLWAr6C+MU7iKrGcA=",
+    "shaders/precipitation.vert": "sha256-N866+GENz1X+GSRJc2Eol0Zkpdc8sHeHqtHjf5s6Dpc=",
     "shaders/rainbow.frag": "sha256-ZX6NPZErRPF457i7AGZrEXG0B+Bah4bfZ9csGFgZqhM=",
     "shaders/rays-ring.frag": "sha256-p2HTnxkklFtdH6HfeKQYvP2QHosadJrD6/euKA3Anls=",
     "shaders/rays-spokes.frag": "sha256-vnR0eKV95tzy8PF6BCB/DlgBgn5NG463XnCE3KmSR9c=",
