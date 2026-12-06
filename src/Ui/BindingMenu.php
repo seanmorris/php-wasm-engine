@@ -39,12 +39,14 @@ class BindingMenu
 	 * Configure reusable binding pages and their game-owned persistence hooks.
 	 *
 	 * @param Bindings $bindings Mutable gameplay binding profile edited by these pages.
-	 * @param array<string,array{int,int,string}> $actions Named code, direction and label rows.
+	 * @param array<string,array> $actions Named rows of an action code, a direction and a label, and optionally the
+	 * list of devices whose page shows the row (Source::KEYBOARD, Source::CONTROLLER); both pages by default.
 	 * @param callable():void $save Persist the current profile.
 	 * @param callable(string):void $reset Restore all defaults for one device.
 	 * @param callable(Source):bool|null $allowed Reject fixed or reserved sources.
 	 * @param callable(string):array|null $extras Add game-specific device settings.
 	 * @param callable():string|null $status Describe session-only persistence or another state.
+	 * @param string $pauseHint The disabled row naming the fixed pause controls; an empty string leaves it out.
 	 * @return void Stores the profile, action rows and callbacks, substituting neutral defaults for omitted hooks.
 	 */
 	public function __construct(
@@ -57,6 +59,8 @@ class BindingMenu
 		, ?callable $allowed = null
 		, ?callable $extras = null
 		, ?callable $status = null
+		, /** The disabled row naming the fixed pause controls; empty leaves it out. */
+		private string $pauseHint = 'Pause: Escape / P / Start'
 	){
 		$this->save = \Closure::fromCallable($save);
 		$this->reset = \Closure::fromCallable($reset);
@@ -132,8 +136,7 @@ class BindingMenu
 				'label' => 'Controller'
 				, 'children' => $controllerPage
 			]
-			, 'pause-hint' => ['label' => 'Pause: Escape / P / Start', 'disabled' => true]
-		];
+		] + ($this->pauseHint === '' ? [] : ['pause-hint' => ['label' => $this->pauseHint, 'disabled' => true]]);
 
 		return [
 			'label' => $label
@@ -176,8 +179,14 @@ class BindingMenu
 		$this->message = '';
 		$rows = $this->page();
 
-		foreach($this->actions as $id => [$code, $direction, $label])
+		foreach($this->actions as $id => $row)
 		{
+			[$code, $direction, $label] = $row;
+
+			if(isset($row[3]) && !in_array($device, $row[3], true))
+			{
+				continue;
+			}
 
 			/**
 			 * Show the action's current bindings for this device.

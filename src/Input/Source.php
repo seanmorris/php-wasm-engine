@@ -208,7 +208,23 @@ final class Source implements \JsonSerializable
 				, Key::LEFT_CTRL => 'Left Ctrl'
 				, Key::RIGHT_CTRL => 'Right Ctrl'
 				, Key::LEFT_SHIFT => 'Left Shift'
-			][$this->code] ?? ('Key ' . $this->code);
+				, Key::RIGHT_SHIFT => 'Right Shift'
+				, Key::LEFT_ALT => 'Left Alt'
+				, Key::RIGHT_ALT => 'Right Alt'
+				, Key::CAPS_LOCK => 'Caps Lock'
+				, Key::INSERT => 'Insert'
+				, Key::HOME => 'Home'
+				, Key::PAGE_UP => 'Page Up'
+				, Key::DELETE => 'Delete'
+				, Key::END => 'End'
+				, Key::PAGE_DOWN => 'Page Down'
+			][$this->code] ?? match(true)
+			{
+				$this->code >= Key::F1 && $this->code < Key::F1 + 12 => 'F' . ($this->code - Key::F1 + 1),
+				$this->code >= Key::KEYPAD_1 && $this->code < Key::KEYPAD_1 + 10
+					=> 'Keypad ' . (($this->code - Key::KEYPAD_1 + 1) % 10),
+				default => 'Key ' . $this->code,
+			};
 		}
 
 		if($this->kind === self::MOUSE_BUTTON)

@@ -204,7 +204,7 @@ $menu = new Menu(['controls' => $bindings->item('Controls')], 'Paused');
 $captured = $bindings->update($menu, $engine->input->actions, $focused);
 ```
 
-The rows name an action code, a signed direction, and a label. `allowed` keeps reserved sources such as Escape and Start out of gameplay rows, and `status` describes session-only persistence. [Named action profiles](input.md#named-action-profiles) shows how the profile itself is built.
+The rows name an action code, a signed direction, and a label, and optionally the devices whose page lists the row, such as `[Source::KEYBOARD]` for a role only keys play. `pauseHint` renames the disabled row that names the fixed pause controls, or leaves it out when empty. `MenuRenderer::$style['maxHeight']` limits a page to a share of the screen's height (up to 1) or a height in pixels; rows that do not fit scroll with a bar beside them. `MenuRenderer` draws each action row's current keys or button art as its value, and below the rows says what a capture waits for or what a key already does. `allowed` keeps reserved sources such as Escape and Start out of gameplay rows, and `status` describes session-only persistence. [Named action profiles](input.md#named-action-profiles) shows how the profile itself is built.
 
 ## Cards
 

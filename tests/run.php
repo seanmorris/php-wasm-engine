@@ -576,6 +576,7 @@ require dirname(__DIR__) . '/packages/sane-phonics/tests/breakables.php';
 require dirname(__DIR__) . '/packages/sane-phonics/tests/rolling-breakables.php';
 require __DIR__ . '/menus.php';
 require __DIR__ . '/bmfont.php';
+require __DIR__ . '/binding-pages.php';
 require __DIR__ . '/cards.php';
 require dirname(__DIR__) . '/packages/sane-phonics/tests/debug-overlay.php';
 require dirname(__DIR__) . '/packages/sane-phonics/tests/rings.php';

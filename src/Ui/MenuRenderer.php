@@ -257,8 +257,12 @@ final class MenuRenderer
 		// The hint line keeps a clear gap below the selected row's description, so the two never read as one block.
 		$footer = ($this->showHints ? 44 : 20) * $s;
 		$rows = $menu->rows();
-		$visible = max(1, (int)floor(($height - 16 - 2 * $pad - $header - $footer) / $rowHeight));
+		$visible = max(1, (int)floor(($this->room($height) - 2 * $pad - $header - $footer) / $rowHeight));
 		$count = min($visible, max(1, count($rows)));
+		// Rows that do not all fit scroll, with a bar beside them showing where the view is.
+		$scrolls = count($rows) > $count;
+		$bar = $scrolls ? 6 * $s : 0;
+		$barGap = $scrolls ? 4 * $s : 0;
 		$h = $pad * 2 + $header + $footer + $count * $rowHeight;
 		$x = floor(($width - $w) / 2);
 		$y = floor(($height - $h) / 2);
@@ -287,19 +291,30 @@ final class MenuRenderer
 		$first = (int)floor($scroll);
 		$line = $rowsClip[1] - ($scroll - $first) * $rowHeight;
 
+		$rowsClip[2] -= $bar + $barGap;
+
 		foreach(array_slice($rows, $first, $count + 1, true) as $id => $item)
 		{
-			$rect = [$inner[0], $line, $inner[2], $rowHeight];
+			$rect = [$inner[0], $line, $rowsClip[2], $rowHeight];
 			$this->row($menu, $id, $item, $rect, $rowsClip, $s, $seconds);
 			$line += $rowHeight;
 		}
 
+		if($scrolls)
+		{
+			$track = [$inner[0] + $inner[2] - $bar, $rowsClip[1], $bar, $rowsClip[3]];
+			$length = max($bar, $track[3] * $count / count($rows));
+			$along = ($track[3] - $length) * max(0, min(1, $scroll / (count($rows) - $count)));
+			$this->box($track, $this->style['highlight']);
+			$this->box([$track[0], round($track[1] + $along), $bar, round($length)], $this->style['foreground']);
+		}
+
 		$line = $inner[1] + $header + $count * $rowHeight + 4 * $s;
+		// BindingMenu pages say what a capture waits for, or what a key already does, below their rows.
 		$message = $menu->loading
 			? 'Loading...'
-			: ($menu->error ?? ($rows[$menu->selected][
-			'subtext'
-			] ?? ''
+			: ($menu->error ?? (($rows[$menu->selected]['subtext'] ?? '')
+				?: (string)($menu->value('controls-message') ?? '')
 			));
 
 		// Bitmap captions may be smaller than their rows, but fractional enlargement resamples the atlas before the
@@ -341,6 +356,26 @@ final class MenuRenderer
 	}
 
 	/**
+	 * Tell how tall a page may be: the screen less a margin, or style['maxHeight'] when that is smaller, either a share
+	 * of the screen's height (up to 1) or a height in pixels.
+	 *
+	 * @param int $height Drawing-buffer height in pixels.
+	 * @return float The tallest the panel may be, in pixels.
+	 */
+	private function room(int $height): float
+	{
+		$limit = $this->style['maxHeight'] ?? null;
+		$room = $height - 16;
+
+		if(is_int($limit) || is_float($limit))
+		{
+			$room = min($room, $limit <= 1 ? $height * $limit : (float)$limit);
+		}
+
+		return max(1, $room);
+	}
+
+	/**
 	 * Draw a text page in the menu panel: its lines, a scrollbar when they do not all fit, and the Back row beneath.
 	 *
 	 * The panel is the size a page of rows would be, and as tall as the lines need up to the room the frame has. The
@@ -367,7 +402,7 @@ final class MenuRenderer
 		$pitch = $this->font->lineHeight * $s;
 		$bar = 10 * $s;
 		$gap = 4 * $s;
-		$room = $height - 16 - 2 * $pad - $header - $gap - $rowHeight - $footer;
+		$room = $this->room($height) - 2 * $pad - $header - $gap - $rowHeight - $footer;
 		$visible = max(1, (int)floor($room / $pitch));
 		$column = max(1, ($w - 2 * $pad - 2 * $s) / $s);
 
@@ -667,7 +702,9 @@ final class MenuRenderer
 		}
 
 		$selected = $menu->selected === $id;
-		$type = $item['input'] ?? '';
+		// A BindingMenu row shows what plays its action now, as a read-only value.
+		$bound = isset($item['bindingDevice']) && (string)($item['value'] ?? '') !== '';
+		$type = $item['input'] ?? ($bound ? 'output' : '');
 		$color = $this->style[$item['disabled'] ? 'disabled' : ($selected ? 'selected' : 'foreground')];
 
 		if($selected)
