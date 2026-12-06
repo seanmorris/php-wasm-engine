@@ -610,4 +610,24 @@ $expect(
 foreach(['direction','up','right'] as $axis)
 $expect($sky->moon()[$axis] === $sky->mapDirection($moon[$axis]), 'The whole lunar disc shares the map bearing.');
 
+// A rainbow is drawn only in two bands of the view. The table of what a raindrop does must hold no light outside
+// them, or a bow's soft edges would be cut where a band ends.
+$drops = file_get_contents(dirname(__DIR__) . '/textures/sky-optics.rgba8');
+$lit = [];
+
+foreach([0, 1] as $bow)
+for($i = 0; $i < 1024; $i++)
+{
+	if(substr($drops, 4 * (1024 * $bow + $i), 3) === "\0\0\0") continue;
+
+	$degrees = 20 + 42 * ($i + .5) / 1024;
+	$lit[$bow] = [min($lit[$bow][0] ?? 90., $degrees), max($lit[$bow][1] ?? 0., $degrees)];
+}
+
+foreach(TerrainPhonics\SkyOptics::BOW_BANDS as $bow => [$inner, $outer])
+$expect(
+	isset($lit[$bow]) && $lit[$bow][0] - $inner >= .25 && $outer - $lit[$bow][1] >= .25
+	, 'Each bow\'s light lies inside the band it is drawn in, with a quarter of a degree to spare.'
+);
+
 echo "Atmosphere: {$checks} checks passed\n";
