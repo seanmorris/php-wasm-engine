@@ -2111,9 +2111,15 @@ renderCheck([$GLOBALS['textureUnits'][$tableUnit], $GLOBALS['textureUnits'][$gal
 	'Returning to the live sky restores its textures even when its uniforms are unchanged');
 $rainWeather = new \TerrainPhonics\Weather;
 $skyWeather = new \TerrainPhonics\WeatherRenderer;
-$sampleOptics = static function(string $effect, array $edit) use ($rainWeather, $skyWeather, $optics): array {
+$sampleOptics = static function(
+	string $effect
+	, array $edit
+	, float $yaw = 0.
+	, float $pitch = 0.
+) use ($rainWeather, $skyWeather, $optics): array {
 	$eye = new Camera;
-	$eye->yaw = $eye->pitch = 0.;
+	$eye->yaw = $yaw;
+	$eye->pitch = $pitch;
 	$sun = [0., .2, ($effect === 'bow' ? 1. : -1.) * sqrt(.96)];
 	$rainWeather->edit($edit + ['coverage'=>55., 'kind'=>'rain', 'intensity'=>100., 'sunRays'=>100.], 1.);
 	$skyWeather->prepare($rainWeather, 1., 0., .2);
@@ -2126,6 +2132,13 @@ $fullRays = $sampleOptics('rays', [])[3];
 $faintRays = $sampleOptics('rays', ['sunRays'=>1.])[3];
 renderCheck(abs($faintRays[3] - .01 * $fullRays[3]) < 1.e-8 && $sampleOptics('rays', ['sunRays'=>0.]) === [],
 	'Shadows fade with the sun ray control before its overlay switches off');
+// Rays belong to the sky. Looking toward the sun, off to one side of it or above it must plan the very same rays, at
+// the same strength, and only a view that holds none of them plans nothing.
+$ahead = $sampleOptics('rays', []);
+renderCheck($ahead !== [] && $sampleOptics('rays', [], .9) === $ahead && $sampleOptics('rays', [], -.6, .5) === $ahead
+	&& $sampleOptics('rays', [], 1.6) === $ahead, 'Turning the view changes nothing about the rays');
+renderCheck($sampleOptics('rays', [], 2.) === [] && $sampleOptics('rays', ['raySpread'=>250.], 2.) !== [],
+	'Rays are left out only when the whole view is farther from the sun than they reach');
 $skyWeather->close();
 $optics->close();
 
