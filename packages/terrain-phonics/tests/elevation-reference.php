@@ -401,4 +401,25 @@ foreach([false,true] as $flip)
 	$cases[]=['recipe'=>$r,'perm'=>$noise->permutation(),'axes'=>[Recipe::axes($r)],'samples'=>$samples];
 }
 
+// A full seven-cell palette leaves two holes. Probe tile centers, straight seams, corners and empty cells.
+$tiles = [];
+foreach(['rolling-prairie','heather-moor','canyon','arctic-meltwater','mountain','coast','high-desert-steppe'] as $i => $name)
+	$tiles[] = ['col' => $i % 3,'row' => intdiv($i, 3),'recipe' => ['flipNorthSouth' => $i % 2 === 1] + Recipe::showcase($name)];
+$grid = new TerrainPhonics\TerrainGrid(['grid' => ['span' => 2048,'tiles' => $tiles]]);
+$r = $grid->values();
+$perm = $axes = $samples = [];
+foreach($r['grid']['tiles'] as $tile) {
+	$form = $tile['recipe'];
+	array_push($perm, ...(new Noise($form['seed']))->permutation());
+	$axes[] = Recipe::axes($form);
+}
+foreach([-2048,-1025,-960,0,1023,2048] as $x)
+foreach([-2048,-1024,0,1024,2048] as $z) {
+	$row = [];
+	for($i = 0; $i < 32; $i++) $row[] = $grid->height($x + $i, $z);
+	$samples[] = [$x,$z,$row];
+}
+$cases[] = ['recipe' => $r,'perm' => $perm,'axes' => $axes,'samples' => $samples,
+	'origins' => TerrainPhonics\TerrainGrid::origins($r['grid'])];
+
 echo json_encode($cases, JSON_THROW_ON_ERROR);

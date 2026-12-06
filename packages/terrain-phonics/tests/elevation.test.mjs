@@ -6,8 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from '@playwright/test';
 
 for(const advanced of [false,true])
-for(const joined of [false,true])
-test((advanced ? 'Authored terrain: ' : '')+(joined
+for(const placement of (advanced ? ['solo','join','grid'] : ['solo','join']))
+test(placement === 'grid' ? 'Seven-tile GPU terrain agrees with PHP at seams, corners and empty cells' : (advanced ? 'Authored terrain: ' : '')+(placement === 'join'
 	? 'GPU heights agree with PHP throughout a two- or three-map landscape junction'
 	: 'GPU heights and road materials agree with PHP on cliffs, banks, intersections and world edges'
 ), async() => {
@@ -103,7 +103,7 @@ test((advanced ? 'Authored terrain: ' : '')+(joined
 					gl.activeTexture(gl.TEXTURE0);
 				}
 
-				const forms = [r,...(r.join?.destinations ?? [])];
+				const forms = r.grid?.tiles.map(tile => tile.recipe) ?? [r,...(r.join?.destinations ?? [])];
 
 				gl.texImage2D(
 					gl.TEXTURE_2D
@@ -119,17 +119,17 @@ test((advanced ? 'Authored terrain: ' : '')+(joined
 
 				gl.uniform1i(loc('uBlendProfile'), Number(r.join?.version === 2));
 				gl.uniform1i(loc('uFormCount'), forms.length);
-				gl.uniform1f(loc('uJoinWidth'), 4096);
+				gl.uniform1f(loc('uJoinWidth'), r.grid?.span ?? 4096);
 
 				for(const [i,form] of forms.entries())
 				{
 
-					const field = name => loc(r.join ? name + 'Set[' + i + ']' : name);
+					const field = name => loc(r.join || r.grid ? name + 'Set[' + i + ']' : name);
 
 					if(axes)
 					{
 
-						const opt = name => loc(name + 'Set' + (r.join ? '[' + i + ']' : ''));
+						const opt = name => loc(name + 'Set' + (r.join || r.grid ? '[' + i + ']' : ''));
 						gl.uniform1f(opt('uNorthSouth'), form.flipNorthSouth ? -1 : 1);
 						gl.uniform1f(opt('uCoastShift'), (form.coastOffset ?? 0) / form.coastWidth);
 						gl.uniform4fv(opt('uMacroAxes'), axes[i].macro);
@@ -212,15 +212,15 @@ test((advanced ? 'Authored terrain: ' : '')+(joined
 				return [r.seed,r.preset,r.version,error,worst];
 			});
 		}, {
-			cases: cases.filter(c => Boolean(c.recipe.join)===joined && Boolean(c.axes)===advanced)
+			cases: cases.filter(c => (c.recipe.grid ? 'grid' : c.recipe.join ? 'join' : 'solo')===placement && Boolean(c.axes)===advanced)
 			, vert: source('shadows.vert')
 			, frag: source('elevation.frag').replace(
 				'#version 300 es'
-				, '#version 300 es' + (joined
+				, '#version 300 es' + (placement !== 'solo'
 					? '\n#define JOINED_TERRAIN'
 					: ''
-				) + (advanced
-					? '\n#define FLIP_NS\n#define FORM_AXES\n#define COAST_PROFILE\n#define DETAIL_SHAPE\n#define GULLY_CUT' + (joined ? '' : '\n#define COAST_SURROUND')
+				) + (placement === 'grid' ? '\n#define GRID_TERRAIN' : '') + (advanced
+					? '\n#define FLIP_NS\n#define FORM_AXES\n#define COAST_PROFILE\n#define DETAIL_SHAPE\n#define GULLY_CUT' + (placement !== 'solo' ? '' : '\n#define COAST_SURROUND')
 					: ''
 				)
 			)
