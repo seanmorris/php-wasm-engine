@@ -195,6 +195,7 @@ test('BMFont reads the same font from its text, XML, JSON and binary forms', fun
 		'text' => bmfontText($model)
 		, 'xml' => bmfontXml($model)
 		, 'json' => $json
+		, 'json with BOM' => "\xEF\xBB\xBF" . $json
 		, 'binary' => bmfontBinary($model)
 	];
 

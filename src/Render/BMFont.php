@@ -55,11 +55,13 @@ final class BMFont
 	 */
 	public static function parse(string $bytes): array
 	{
+		if(str_starts_with($bytes, "\xEF\xBB\xBF")) $bytes = substr($bytes, 3);
+		$start = ltrim($bytes);
 		$font = match(true)
 		{
 			str_starts_with($bytes, 'BMF') => self::binary($bytes),
-			str_starts_with(ltrim(preg_replace('/^\xEF\xBB\xBF/', '', $bytes) ?? ''), '{') => self::json($bytes),
-			str_starts_with(ltrim(preg_replace('/^\xEF\xBB\xBF/', '', $bytes) ?? ''), '<') => self::xml($bytes),
+			str_starts_with($start, '{') => self::json($bytes),
+			str_starts_with($start, '<') => self::xml($bytes),
 			default => self::text($bytes),
 		};
 
