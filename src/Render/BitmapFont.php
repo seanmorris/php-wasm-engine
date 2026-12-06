@@ -2,17 +2,21 @@
 declare(strict_types=1);
 namespace Phonics\Render;
 
+use Phonics\Asset\Assets;
 use Phonics\Tiled\Loader;
 use Phonics\Tiled\TileMap;
 
 /**
- * A font assembled from annotated Tiled tilesets, independent of GPU allocation.
+ * A font assembled from annotated Tiled tilesets or an AngelCode BMFont, independent of GPU allocation.
  *
- * Glyph metrics, aliases, fallback behavior, and themed symbol sheets are resolved before renderers allocate
- * atlas or GPU resources.
+ * Glyph metrics, aliases, fallback behavior, kerning and themed symbol sheets are resolved before renderers allocate
+ * atlas or GPU resources. A BMFont's characters become tiles on its page images, so every renderer that draws a Tiled
+ * font draws a BMFont the same way.
  */
 final class BitmapFont
 {
+	/** Options that only a BMFont source takes. */
+	private const BMFONT_OPTIONS = ['capHeight', 'pixelRatio', 'smooth', 'tint'];
 	/** Synthetic map containing every glyph and symbol tileset used by the font atlas. */
 	public TileMap $map;
 	/** Baseline-to-baseline distance in logical font pixels. */
@@ -23,103 +27,293 @@ final class BitmapFont
 	public string $theme = 'generic';
 	/** Glyph metrics indexed by Unicode codepoint. */
 	private array $glyphs = [];
+	/** Logical kerning between two characters, keyed by the pair joined with a NUL byte. */
+	private array $kerning = [];
 	/** Fallback glyph used when a requested codepoint is absent. */
 	private string $fallback;
+	/** Glyph drawn for a missing character when the font has no fallback character: nothing, a space wide. */
+	private ?array $blank = null;
 	/** Whether glyph lookup folds lowercase text to uppercase. */
 	private bool $caseFold;
+	/** Local tile ID that the next tileset's glyphs start after. */
+	private int $first = 1;
 
 	/**
-	 * Read font metrics and glyph annotations, optionally adding themed symbol sheets.
+	 * Read font metrics and glyphs from a Tiled tileset or a BMFont, optionally adding themed symbol sheets.
 	 *
 	 * @param Loader $loader Shared Tiled and asset loader.
-	 * @param string $path Font TSJ with font.* and glyph.* custom properties.
+	 * @param string $path Font TSJ with font.* and glyph.* custom properties, or a BMFont description in its text,
+	 * XML, JSON or binary form.
 	 * @param list<string> $symbols Additional annotated TSJ paths sharing this font atlas.
+	 * @param array<string,mixed> $options For a BMFont: capHeight scales and places the font so its capitals span that
+	 * many logical pixels from the top of the line, as the Tiled fonts' do; otherwise pixelRatio sets the source
+	 * pixels to a logical pixel (1 by default). smooth filters the glyphs linearly (by default when scaled) and tint
+	 * lets text colors multiply them (true by default). For any font: fallback names the character drawn for a missing
+	 * one, caseFold looks up lowercase text in uppercase, and fill lists annotated TSJ fonts whose glyphs stand in for
+	 * characters this font and its symbols lack.
 	 * @return void Indexes characters by metadata, never by their position in the sheet.
 	 */
-	public function __construct(Loader $loader, string $path, array $symbols = [])
+	public function __construct(Loader $loader, string $path, array $symbols = [], array $options = [])
 	{
-		$data = $loader->assets->json($path);
-		$properties = Loader::properties($data['properties'] ?? []);
-		$this->lineHeight = self::positive($properties['font.lineHeight'] ?? $data['tileheight']);
-
-		$this->spaceAdvance = self::positive($properties['font.spaceAdvance'] ?? $data['tilewidth']);
-		$this->fallback = $properties['font.fallback'] ?? '?';
-		$this->caseFold = $properties['font.caseFold'] ?? false;
 		$this->map = new TileMap($path, ['tilewidth' => 1, 'tileheight' => 1]);
-		$first = 1;
+		$bytes = $loader->assets->read($path);
 
-		foreach(array_merge([$path], $symbols) as $source)
+		if(BMFont::recognizes($bytes))
 		{
-			$tiles = $loader->tileset($source);
-			$this->map->tilesets[] = ['firstgid' => $first, 'definitions' => $tiles];
-
-			foreach($tiles as $id => $tile)
+			$this->readBMFont(BMFont::parse($bytes), $path, $options);
+		}
+		else
+		{
+			if($extra = array_intersect(self::BMFONT_OPTIONS, array_keys($options)))
 			{
-				$p = $tile['properties'];
-
-				if(!isset($p['glyph.char']))
-				{
-					continue;
-				}
-
-				foreach(['glyph.offsetX', 'glyph.offsetY'] as $metric)
-				{
-					if(isset($p[$metric]) && (!is_numeric($p[$metric]) || !is_finite((float)$p[$metric])))
-					{
-						throw new \InvalidArgumentException('Glyph offsets must be finite numbers');
-					}
-				}
-
-				$chars = self::characters($p['glyph.char']);
-
-				if(count($chars) !== 1)
-				{
-					throw new \InvalidArgumentException('glyph.char must contain one Unicode character');
-				}
-
-				$width = (int)($p['glyph.width'] ?? $tile['rect'][2]);
-				$height = (int)($p['glyph.height'] ?? $tile['rect'][3]);
-				$crop = [
-					(int)($p['glyph.cropX'] ?? 0)
-					, (int)($p['glyph.cropY'] ?? 0)
-					, $width
-					, $height
-				];
-
-				$probe = new Sprite($first + $id);
-				$probe->crop = $crop;
-				$probe->rectangle($tile['rect']);
-				$pixelRatio = self::positive($p['glyph.pixelRatio'] ?? 1);
-				$glyph = [
-					'gid' => $first + $id
-					, 'crop' => $crop
-					, 'advance' => self::positive($p['glyph.advance'] ?? $width / $pixelRatio)
-					, 'x' => (float)($p['glyph.offsetX'] ?? 0)
-					, 'y' => (float)($p['glyph.offsetY'] ?? 0)
-					, 'tint' => (bool)($p['glyph.tint'] ?? true)
-					, 'pixelRatio' => $pixelRatio
-					, 'smooth' => (bool)($p['glyph.smooth'] ?? false)
-				];
-
-				$theme = $p['glyph.theme'] ?? '';
-
-				foreach(array_merge($chars, self::characters($p['glyph.aliases'] ?? '')) as $char)
-				{
-					if(isset($this->glyphs[$theme][$char]))
-					{
-						throw new \InvalidArgumentException("Duplicate glyph $char for theme $theme");
-					}
-
-					$this->glyphs[$theme][$char] = $glyph;
-				}
+				throw new \InvalidArgumentException(implode(', ', $extra) . ' only apply to a BMFont');
 			}
 
-			$first += $tiles ? max(array_keys($tiles)) + 1 : 0;
+			$data = $loader->assets->json($path);
+			$properties = Loader::properties($data['properties'] ?? []);
+			$this->lineHeight = self::positive($properties['font.lineHeight'] ?? $data['tileheight']);
+			$this->spaceAdvance = self::positive($properties['font.spaceAdvance'] ?? $data['tilewidth']);
+			$this->fallback = $options['fallback'] ?? $properties['font.fallback'] ?? '?';
+			$this->caseFold = $options['caseFold'] ?? $properties['font.caseFold'] ?? false;
+			$this->addTiles($loader->tileset($path), false);
+		}
+
+		foreach($symbols as $source)
+		{
+			$this->addTiles($loader->tileset($source), false);
+		}
+
+		foreach($options['fill'] ?? [] as $source)
+		{
+			$fill = $loader->assets->read($source);
+
+			if(BMFont::recognizes($fill))
+			{
+				$this->readBMFont(BMFont::parse($fill), $source, $options, true);
+			}
+			else
+			{
+				$this->addTiles($loader->tileset($source), true);
+			}
 		}
 
 		if(!isset($this->glyphs[''][$this->fallback]))
 		{
-			throw new \InvalidArgumentException('The font must annotate its fallback glyph');
+			if($this->blank === null)
+			{
+				throw new \InvalidArgumentException('The font must annotate its fallback glyph');
+			}
+
+			if(isset($options['fallback']))
+			{
+				throw new \InvalidArgumentException("The font has no {$options['fallback']} for its fallback");
+			}
+		}
+	}
+
+	/**
+	 * Index the glyphs of one annotated Tiled tileset.
+	 *
+	 * @param array<int,array<string,mixed>> $tiles Tile definitions from Loader::tileset().
+	 * @param bool $fill Whether the tileset only stands in for characters the font lacks. Otherwise a character
+	 * defined twice for one theme is an error.
+	 * @return void Adds the tileset to the font's map and its glyphs to the index.
+	 */
+	private function addTiles(array $tiles, bool $fill): void
+	{
+		$first = $this->first;
+		$this->map->tilesets[] = ['firstgid' => $first, 'definitions' => $tiles];
+
+		foreach($tiles as $id => $tile)
+		{
+			$p = $tile['properties'];
+
+			if(!isset($p['glyph.char']))
+			{
+				continue;
+			}
+
+			foreach(['glyph.offsetX', 'glyph.offsetY'] as $metric)
+			{
+				if(isset($p[$metric]) && (!is_numeric($p[$metric]) || !is_finite((float)$p[$metric])))
+				{
+					throw new \InvalidArgumentException('Glyph offsets must be finite numbers');
+				}
+			}
+
+			$chars = self::characters($p['glyph.char']);
+
+			if(count($chars) !== 1)
+			{
+				throw new \InvalidArgumentException('glyph.char must contain one Unicode character');
+			}
+
+			$width = (int)($p['glyph.width'] ?? $tile['rect'][2]);
+			$height = (int)($p['glyph.height'] ?? $tile['rect'][3]);
+			$crop = [
+				(int)($p['glyph.cropX'] ?? 0)
+				, (int)($p['glyph.cropY'] ?? 0)
+				, $width
+				, $height
+			];
+
+			$probe = new Sprite($first + $id);
+			$probe->crop = $crop;
+			$probe->rectangle($tile['rect']);
+			$pixelRatio = self::positive($p['glyph.pixelRatio'] ?? 1);
+			$glyph = [
+				'gid' => $first + $id
+				, 'crop' => $crop
+				, 'advance' => self::positive($p['glyph.advance'] ?? $width / $pixelRatio)
+				, 'x' => (float)($p['glyph.offsetX'] ?? 0)
+				, 'y' => (float)($p['glyph.offsetY'] ?? 0)
+				, 'tint' => (bool)($p['glyph.tint'] ?? true)
+				, 'pixelRatio' => $pixelRatio
+				, 'smooth' => (bool)($p['glyph.smooth'] ?? false)
+				, 'empty' => false
+			];
+
+			$theme = $p['glyph.theme'] ?? '';
+
+			foreach(array_merge($chars, self::characters($p['glyph.aliases'] ?? '')) as $char)
+			{
+				if(isset($this->glyphs[$theme][$char]))
+				{
+					if($fill)
+					{
+						continue;
+					}
+
+					throw new \InvalidArgumentException("Duplicate glyph $char for theme $theme");
+				}
+
+				$this->glyphs[$theme][$char] = $glyph;
+			}
+		}
+
+		$this->first += $tiles ? max(array_keys($tiles)) + 1 : 0;
+	}
+
+	/**
+	 * Index a BMFont's characters as tiles on its page images.
+	 *
+	 * @param array<string,mixed> $font The font as BMFont::parse() reads it.
+	 * @param string $path The description's path, which page files are relative to.
+	 * @param array<string,mixed> $options The constructor's options. A fill font is scaled by the same capHeight or
+	 * pixelRatio, measured by its own capitals.
+	 * @param bool $fill Whether the font only stands in for characters the font lacks.
+	 * @return void Sets the line metrics, fallback and case folding, and adds the glyphs and kerning. A fill font adds
+	 * only the glyphs for characters the font has none for.
+	 */
+	private function readBMFont(array $font, string $path, array $options, bool $fill = false): void
+	{
+		$chars = [];
+
+		foreach($font['chars'] as $char)
+		{
+			$chars[BMFont::utf8($char['id'])] = $char;
+		}
+
+		$capTop = 0;
+		$ratio = self::positive($options['pixelRatio'] ?? 1);
+
+		if(isset($options['capHeight']))
+		{
+			if(isset($options['pixelRatio']))
+			{
+				throw new \InvalidArgumentException('Give a BMFont either capHeight or pixelRatio');
+			}
+
+			// The capitals' top and height come from the first flat-topped capital the font has.
+			$capital = $chars['H'] ?? $chars['I'] ?? $chars['E'] ?? $chars['T'] ?? $chars['X']
+				?? throw new \InvalidArgumentException('capHeight needs a font with H, I, E, T or X');
+
+			$capTop = $capital['yoffset'];
+			$ratio = self::positive($font['common']['base'] - $capTop) / self::positive($options['capHeight']);
+		}
+
+		$smooth = (bool)($options['smooth'] ?? $ratio !== 1.0);
+		$tint = (bool)($options['tint'] ?? true);
+		$tiles = [];
+
+		foreach($chars as $text => $char)
+		{
+			if($fill && isset($this->glyphs[''][$text]))
+			{
+				continue;
+			}
+
+			$glyph = [
+				'gid' => 0
+				, 'crop' => [0, 0, $char['width'], $char['height']]
+				, 'advance' => $char['xadvance'] / $ratio
+				, 'x' => $char['xoffset'] / $ratio
+				, 'y' => ($char['yoffset'] - $capTop) / $ratio
+				, 'tint' => $tint
+				, 'pixelRatio' => $ratio
+				, 'smooth' => $smooth
+				, 'empty' => $char['width'] === 0 || $char['height'] === 0
+			];
+
+			if(!$glyph['empty'])
+			{
+				$id = count($tiles);
+				$glyph['gid'] = $this->first + $id;
+				$tiles[$id] = [
+					'id' => $id
+					, 'firstgid' => 1
+					, 'rect' => [$char['x'], $char['y'], $char['width'], $char['height']]
+					, 'offset' => [0, 0]
+					, 'image' => Assets::relative($path, $font['pages'][$char['page']])
+					, 'sourceUrl' => $path
+					, 'identity' => $path . '#' . $char['id']
+					, 'propertyRecords' => []
+					, 'properties' => []
+				];
+			}
+
+			$this->glyphs[''][$text] = $glyph;
+		}
+
+		$this->map->tilesets[] = ['firstgid' => $this->first, 'definitions' => $tiles];
+		$this->first += count($tiles);
+
+		// Kerning pairs belong to one font, and a fill font's line metrics give way to the font's own.
+		if($fill)
+		{
+			return;
+		}
+
+		$this->lineHeight = self::positive($font['common']['lineHeight'] / $ratio);
+		$this->spaceAdvance = self::positive(($chars[' ']['xadvance'] ?? $font['common']['lineHeight'] / 4) / $ratio);
+		$this->fallback = $options['fallback'] ?? '?';
+		// A font drawn only in capitals reads lowercase text in them.
+		$lower = array_intersect(array_keys($chars), range('a', 'z'));
+		$this->caseFold = (bool)($options['caseFold'] ?? (!$lower && isset($chars['A'])));
+
+		foreach($font['kernings'] as $pair)
+		{
+			if($pair['first'] >= 0 && $pair['second'] >= 0 && $pair['amount'] !== 0)
+			{
+				$this->kerning[BMFont::utf8($pair['first']) . "\0"
+					. BMFont::utf8($pair['second'])
+				] = $pair['amount'] / $ratio;
+			}
+		}
+
+		if(!isset($chars[$this->fallback]))
+		{
+			$this->blank = [
+				'gid' => 0
+				, 'crop' => [0, 0, 1, 1]
+				, 'advance' => $this->spaceAdvance
+				, 'x' => 0.
+				, 'y' => 0.
+				, 'tint' => $tint
+				, 'pixelRatio' => 1.
+				, 'smooth' => false
+				, 'empty' => true
+			];
 		}
 	}
 
@@ -168,7 +362,7 @@ final class BitmapFont
 		$char = $this->caseFold && strlen($char) === 1 ? strtoupper($char) : $char;
 
 		return $this->glyphs[$this->theme][$char] ?? $this->glyphs[''][$char]
-			?? $this->glyphs['generic'][$char] ?? $this->glyphs[''][$this->fallback];
+			?? $this->glyphs['generic'][$char] ?? $this->glyphs[''][$this->fallback] ?? $this->blank;
 	}
 
 	/**
@@ -215,12 +409,16 @@ final class BitmapFont
 		$sprites = $positions = $lines = [];
 		$chars = self::characters(str_replace(["\r\n", "\r"], "\n", $text));
 
+		$previous = null;
+
 		foreach($chars as $char)
 		{
 			$glyph = $this->glyph($char);
 			$advance = ($char === ' ' ? $this->spaceAdvance : $glyph['advance']) * $scale;
+			// Kerning moves a character toward or away from the one before it on the same line.
+			$kern = $previous === null ? 0. : ($this->kerning[$previous . "\0" . $char] ?? 0.) * $scale;
 
-			if($char === "\n" || ($x > 0 && $x + $advance > $maxWidth))
+			if($char === "\n" || ($x > 0 && $x + $kern + $advance > $maxWidth))
 			{
 				if($char === "\n")
 				{
@@ -230,16 +428,20 @@ final class BitmapFont
 				$lines[] = [$x, count($sprites), count($positions)];
 				$x = 0;
 				$y += $this->lineHeight * $scale;
+				$kern = 0.;
 			}
 
 			if($char === "\n")
 			{
+				$previous = null;
 				continue;
 			}
 
+			$x += $kern;
+			$previous = $char;
 			$positions[] = [$x, $y];
 
-			if($char !== ' ')
+			if($char !== ' ' && !$glyph['empty'])
 			{
 				$sprite = new Sprite($glyph['gid'], $x + $glyph['x'] * $scale, $y + $glyph['y'] * $scale, 0, 0);
 				$sprite->crop = $glyph['crop'];
@@ -280,6 +482,29 @@ final class BitmapFont
 			, 'height' => $text === '' ? 0.0 : $y + $this->lineHeight * $scale
 			, 'positions' => $positions
 		];
+	}
+
+	/**
+	 * Measure one line without wrapping or building sprites, as layout() advances through it.
+	 *
+	 * @param string $line UTF-8 text without line breaks.
+	 * @param float $scale Positive output scale.
+	 * @return float Width in output pixels, kerning included.
+	 */
+	public function width(string $line, float $scale = 1): float
+	{
+		$width = 0.0;
+		$previous = null;
+
+		foreach(self::characters($line) as $char)
+		{
+			$width += ($char === ' ' ? $this->spaceAdvance : $this->glyph($char)['advance'])
+				+ ($previous === null ? 0. : $this->kerning[$previous . "\0" . $char] ?? 0.);
+
+			$previous = $char;
+		}
+
+		return $width * $scale;
 	}
 
 	/**

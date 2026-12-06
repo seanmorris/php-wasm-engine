@@ -327,14 +327,7 @@ final class TextPage
 	 */
 	private function measure(BitmapFont $font, string $text): float
 	{
-		$width = 0.0;
-
-		foreach(BitmapFont::characters($text) as $char)
-		{
-			$width += $char === ' ' ? $font->spaceAdvance : $font->glyph($char)['advance'];
-		}
-
-		return $width;
+		return $font->width($text);
 	}
 
 	/**

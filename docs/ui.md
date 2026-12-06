@@ -4,7 +4,7 @@
 
 ## Bitmap fonts
 
-`Phonics\Render\BitmapFont` assembles a font from annotated Tiled tilesets. The core package ships the font and controller symbols as `resources/font.tsj` and `resources/buttons.tsj`:
+`Phonics\Render\BitmapFont` assembles a font from annotated Tiled tilesets or from an AngelCode BMFont. The core package ships the font and controller symbols as `resources/font.tsj` and `resources/buttons.tsj`:
 
 ```php
 use Phonics\Asset\Resource;
@@ -33,6 +33,34 @@ Symbol characters become themed keycaps or buttons, and keep their own colors wh
 | `⟴` | Numpad directions | Right stick | Right stick |
 
 The complete character-to-artwork mapping is in [`art/controllers/manifest.json`](../art/controllers/manifest.json).
+
+### BMFonts
+
+Pass a BMFont description instead of a TSJ, in any of its four forms: text or binary `.fnt`, XML or JSON. Each
+character becomes a tile on its page image, so menus, text pages, cards and messages draw it as they draw a Tiled font.
+Symbol sheets are still annotated TSJ files:
+
+```php
+$font = new BitmapFont($context->loader, 'assets/fonts/menu.fnt', [
+	Resource::framework('resources/buttons.tsj')
+], [
+	'capHeight' => 12,
+	'fill' => [Resource::framework('resources/font.tsj')],
+]);
+```
+
+| Option | Effect |
+| --- | --- |
+| `capHeight` | Scales and places the font so its capitals span this many logical pixels from the top of the line, as the core font's 12 do. Fonts drawn at any size then fit the core menus' rows. Measured from H, I, E, T or X. |
+| `pixelRatio` | Source pixels to a logical pixel, instead of `capHeight`. The default, 1, keeps the font's own metrics. |
+| `smooth` | Filters glyphs linearly. On by default when the font is scaled. |
+| `tint` | Whether text colors multiply the glyphs. On by default; turn it off to keep a colored font's own colors. |
+| `fallback` | The character drawn for one the font lacks, `?` by default. A BMFont without it draws nothing there, a space wide. |
+| `caseFold` | Looks lowercase text up in capitals. On by default for a BMFont with capitals and no lowercase letters. |
+| `fill` | Fonts whose glyphs stand in for characters this font and its symbols lack: annotated TSJ fonts or BMFonts. A BMFont fill is scaled by the same `capHeight` or `pixelRatio`, measured by its own capitals. Works with Tiled fonts too. |
+
+Kerning pairs apply in `layout()`, `measure()` and `width()`, which measures one line without building sprites.
+Packed fonts, with glyphs in separate color channels, are rejected.
 
 ## Define a menu
 
