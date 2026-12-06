@@ -465,6 +465,10 @@ $expect($sky->starsMoving(10., 9.) && !$sky->starsMoving(10., 10.), 'Visible twi
 $sky->setSun([0.,1.,0.]);
 $expect(!$sky->starsMoving(10., 9.), 'A daylight view sleeps');
 $sky->setSun([1.,-.25,0.]);
+$strong = new TerrainPhonics\Starfield(100., 300., 0.);
+$refused = false;
+try { new TerrainPhonics\Starfield(100., 300.5, 0.); } catch(InvalidArgumentException) { $refused = true; }
+$expect($strong->twinkle === 300. && $refused, 'Twinkle runs to 300 percent and no further');
 $sky->stars = new TerrainPhonics\Starfield(0., 0., 6.);
 $starts = [];
 $previous = null;
@@ -499,6 +503,44 @@ for($i=0; $i<60; $i++) {
 $sky->stars = $fullRate->withControls(0., 0., 0., 600.5);
 $expect($sky->stars->meteor(600.5) !== null && $sky->starsMoving(600.99,600.5)
 	&& $sky->stars->meteor(601.5) === null, 'Switching off lets the last streak finish and erase.');
+// Past 60 a minute, more lanes fly at once without moving the first lane's flights.
+$shower = new TerrainPhonics\Starfield(0., 0., 300.);
+$busy = new TerrainPhonics\Starfield(0., 0., 150.);
+$seen = $half = [];
+$most = 0;
+$sameFirstLane = $onlyOne = true;
+
+for($tick = 0; $tick < 6000; $tick++)
+{
+	$t = 1200. + $tick * .01;
+	$flying = $shower->meteors($t);
+	$most = max($most, count($flying));
+
+	foreach($flying as [$id]) $seen[$id] = true;
+
+	foreach($busy->meteors($t) as [$id]) $half[$id] = true;
+
+	$first = $fullRate->meteor($t);
+	$sameFirstLane = $sameFirstLane && $shower->meteor($t) === $first;
+	$onlyOne = $onlyOne && $fullRate->meteors($t) === ($first === null ? [] : [$first]);
+}
+
+$refused = false;
+
+try { new TerrainPhonics\Starfield(0., 0., 300.5); } catch(InvalidArgumentException) { $refused = true; }
+
+$expect(
+	count($seen) === 300 && count($half) === 150 && $most > 1 && $most <= 5 && $refused
+	, 'Three hundred meteors a minute is the most, flown up to five at once, and 150 fly exactly 150.'
+);
+
+$expect(
+	$sameFirstLane && $onlyOne
+	, 'Raising the rate past 60 leaves the first 60 on their timeline, and 60 flies one at a time.'
+);
+
+$sky->stars = $shower;
+$expect($sky->starsMoving(1200.5, 1200.49), 'A shower keeps the sky repainting.');
 $rare = new TerrainPhonics\Starfield(0.,0.,.5);
 $count = 0;
 for($second=0; $second<60000; $second++) if($rare->meteor($second + .5) !== null) $count++;
