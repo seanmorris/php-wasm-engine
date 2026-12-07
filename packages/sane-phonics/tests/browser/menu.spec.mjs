@@ -398,6 +398,7 @@ test(
 		if(fallback) await expect(page.locator('textarea[aria-label="SDL text input"]')).toBeFocused();
 
 		await page.keyboard.press('Control+a');
+		await waitForMenuFrames(page);
 		await composition(page, fallback, 'start');
 		await expect.poll(async() => (await state(page)).composition).toBe('かな');
 		expect((await state(page)).values.name).toBe('Player');

@@ -1706,7 +1706,7 @@
     "src/Physics/WaterRegions.php": "sha256-ZLiwdFv0+O3ZYckkCWNHCTOZHMkcAbN2lMRz5a7Smig=",
     "src/Render/WaterRenderer.php": "sha256-y25rrwe0B0X15dd3A3gc+RR52jypw1YiDYH6asUFWUo=",
     "src/Tiled/Authoring.php": "sha256-iweTmXxc+eggH3O1EpQcVKNe9Yd8og0U5P/TDyL/eyw=",
-    "browser/game.mjs": "sha256-RUn2uViv2BALuXu3bvH0L3wiclkl43k9k6obOPme/bs=",
+    "browser/game.mjs": "sha256-rEmy4/oH+gAo2wg3IFJIcut5Rt3PYpnduqWj9WBmeKE=",
     "shaders/water.frag": "sha256-4qDK993Cm8YGBkFRwdFROD6kroZMDvG6xM/3lXoiPek=",
     "shaders/water.vert": "sha256-cm9xHMcXaQN1nWTnBmR8CNxRhX2AMWbNORb8FBMiKtQ=",
     "modules/demo-map.php": "sha256-0ckphT+rRRCNLfWL4eQi16769vqjygO29LNet0pS1bw=",

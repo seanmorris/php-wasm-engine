@@ -33,7 +33,7 @@ export class DemoControls
 
 		this.muteButton.addEventListener('click', () => {
 			this.setMuted(!this.muted);
-			this.canvas.focus({preventScroll: true});
+			this.focusGame();
 		}, {signal: this.abort.signal});
 
 		this.fullscreenButton.addEventListener(
@@ -45,13 +45,20 @@ export class DemoControls
 		document.addEventListener('fullscreenchange', () => {
 			this.update();
 			this.fit();
-			this.canvas.focus({preventScroll: true});
+			this.focusGame();
 		}, {signal: this.abort.signal});
 
 		this.resize = new ResizeObserver(() => this.fit());
 		this.resize.observe(this.frame);
 		this.fit();
 		this.update();
+	}
+
+	/** Return keyboard focus to the active SDL editor or the game canvas after using a shortcut. */
+	focusGame()
+	{
+		const editor = this.canvas.parentElement?.querySelector(':scope > textarea[aria-label="SDL text input"]');
+		(editor ?? this.canvas).focus({preventScroll: true});
 	}
 
 	/**
@@ -156,7 +163,7 @@ export class DemoControls
 		{
 			this.fullscreenBusy = false;
 			this.update();
-			this.canvas.focus({preventScroll: true});
+			this.focusGame();
 		}
 	}
 
