@@ -7,6 +7,16 @@ namespace Phonics\Ui;
  *
  * Pages and rows describe navigation, actions, ranges, choices, live labels, and callbacks while the model
  * owns focus, editing, scrolling, and submenu history.
+ *
+ * A row may hold a row of columns: `columns` lists items laid out side by side, each with its own ID, label, callback,
+ * and optional `glyph`, `hidden`, `disabled`, `subtext`, and `get`. A column with a glyph shows it, a symbol from the
+ * menu's font, in place of its label; the label still names it for pointers and screen readers.
+ *
+ * `focus` says how the columns are reached. With Menu::CHILDREN, the default, the row is one stop: moving along the
+ * page selects the whole row, and moving across it changes which of its columns is selected. With Menu::INLINE every
+ * column is a stop of its own, reached one after another along the page as rows are, and moving across the row steps
+ * between its neighbors. A row's `label`, and a column's `label` and `glyph`, may be callables that return the text
+ * each time the page is read.
  */
 final class Menu
 {
@@ -14,10 +24,16 @@ final class Menu
 	public const VERTICAL = 'vertical';
 	/** Stack rows from left to right and use horizontal input for selection. */
 	public const HORIZONTAL = 'horizontal';
+	/** A row of columns that is one stop: moving across it changes which column is selected. */
+	public const CHILDREN = 'children';
+	/** A row of columns whose columns are each a stop, in order along the page. */
+	public const INLINE = 'inline';
 	/** Whether the menu currently accepts navigation and activation input. */
 	public bool $isOpen = false;
 	/** Stable ID of the selected visible row, or null when none are visible. */
 	public ?string $selected = null;
+	/** Stable ID of the selected column in a row of columns, or null on any other row. */
+	public ?string $column = null;
 	/** Active text/numeric editing buffer, or null outside edit mode. */
 	public ?TextBuffer $editor = null;
 	/** First visible row index retained independently for each submenu. */
@@ -32,6 +48,8 @@ final class Menu
 	public ?TextPage $text = null;
 	/** Current menu rows and parent-page navigation stack. */
 	private array $items = [], $stack = [];
+	/** The column last selected in each row of columns on this page, so returning to the row returns to it. */
+	private array $columnOf = [];
 	/** Optional callback that lazily populates the current menu page. */
 	private $loader = null;
 
@@ -100,6 +118,11 @@ final class Menu
 				}
 			}
 
+			if(isset($item['columns']))
+			{
+				$this->checkColumns($id, $item, $items);
+			}
+
 			if(isset($item['orientation'])
 				&& !in_array($item['orientation'], [self::VERTICAL, self::HORIZONTAL], true)
 			){
@@ -132,7 +155,204 @@ final class Menu
 
 		$this->finishEdit();
 		$this->items = $items;
+		$this->columnOf = array_intersect_key($this->columnOf, $items);
 		$this->refresh();
+	}
+
+	/**
+	 * Check a row of columns: a list of plain action items with IDs unique on the page.
+	 *
+	 * @param string $id The row's ID.
+	 * @param array<string,mixed> $item The row's definition.
+	 * @param array<string,array<string,mixed>> $items Every row on the page, whose IDs the columns must not reuse.
+	 * @return void Throws on a definition the menu cannot navigate.
+	 */
+	private function checkColumns(string $id, array $item, array $items): void
+	{
+		if(!is_array($item['columns']) || !$item['columns'])
+		{
+			throw new \InvalidArgumentException('A row of columns needs at least one column');
+		}
+
+		$acts = isset($item['children']) || isset($item['text']) || isset($item['callback']);
+
+		if($acts || ($item['input'] ?? '') !== '')
+		{
+			throw new \InvalidArgumentException('A row of columns acts through its columns, not as a row');
+		}
+
+		if(!in_array($item['focus'] ?? self::CHILDREN, [self::CHILDREN, self::INLINE], true))
+		{
+			throw new \InvalidArgumentException('A row of columns is focused as children or inline');
+		}
+
+		foreach($item['columns'] as $column => $definition)
+		{
+			if(!is_string($column) || $column === '' || $column[0] === '@' || !is_array($definition))
+			{
+				throw new \InvalidArgumentException('Menu columns require stable string IDs without @');
+			}
+
+			if(isset($items[$column]) || $column === $id)
+			{
+				throw new \InvalidArgumentException("Menu column $column reuses a row's ID");
+			}
+
+			foreach($items as $other => $row)
+			{
+				if($other !== $id && isset($row['columns'][$column]))
+				{
+					throw new \InvalidArgumentException("Menu column $column appears in two rows");
+				}
+			}
+
+			if(isset($definition['columns']) || isset($definition['children']) || isset($definition['text'])
+				|| ($definition['input'] ?? '') !== ''
+			){
+				throw new \InvalidArgumentException('A menu column is an action');
+			}
+		}
+	}
+
+	/**
+	 * Resolve a value that may be given as a callable read each time the page is.
+	 *
+	 * @param mixed $value Plain value, or a callable returning one.
+	 * @return mixed The value.
+	 */
+	private function live(mixed $value): mixed
+	{
+		return $value instanceof \Closure ? $value() : $value;
+	}
+
+	/**
+	 * The stops along the page, in order: one for each row, or one for each column of an inline row of columns.
+	 *
+	 * @param array<string,array<string,mixed>> $rows Rows as rows() resolves them.
+	 * @return list<array{string,?string}> Pairs of a row ID and a column ID, which is null for the row as a whole.
+	 */
+	private function stops(array $rows): array
+	{
+		$stops = [];
+
+		foreach($rows as $id => $row)
+		{
+			if(isset($row['columns']) && ($row['focus'] ?? self::CHILDREN) === self::INLINE)
+			{
+				foreach($row['columns'] as $column => $_)
+				{
+					$stops[] = [$id, $column];
+				}
+
+				continue;
+			}
+
+			$stops[] = [$id, null];
+		}
+
+		return $stops;
+	}
+
+	/**
+	 * Settle the column selection for the selected row: the one chosen before, else its first enabled column.
+	 *
+	 * @param array<string,array<string,mixed>> $rows Rows as rows() resolves them.
+	 * @return void Leaves no column selected on a row without columns.
+	 */
+	private function settleColumn(array $rows): void
+	{
+		$columns = $rows[$this->selected]['columns'] ?? null;
+
+		if(!$columns)
+		{
+			$this->column = null;
+
+			return;
+		}
+
+		if($this->column !== null && isset($columns[$this->column]))
+		{
+			$this->columnOf[$this->selected] = $this->column;
+
+			return;
+		}
+
+		$this->column = null;
+		$remembered = $this->columnOf[$this->selected] ?? null;
+
+		if($remembered !== null && isset($columns[$remembered]))
+		{
+			$this->column = $remembered;
+		}
+		else
+		{
+			foreach($columns as $column => $definition)
+			{
+				if(!$definition['disabled'])
+				{
+					$this->column = $column;
+					break;
+				}
+			}
+
+			$this->column ??= array_key_first($columns);
+		}
+
+		$this->columnOf[$this->selected] = $this->column;
+	}
+
+	/**
+	 * Find a visible row or column by its ID.
+	 *
+	 * @param string $id A row's or a column's ID.
+	 * @return array<string,mixed>|null The resolved definition, with `row` naming the row a column belongs to.
+	 */
+	public function item(string $id): ?array
+	{
+		$rows = $this->rows();
+
+		if(isset($rows[$id]))
+		{
+			return $rows[$id];
+		}
+
+		foreach($rows as $row => $definition)
+		{
+			if(isset($definition['columns'][$id]))
+			{
+				return $definition['columns'][$id] + ['row' => $row];
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Move across the selected row of columns, to the column on one side.
+	 *
+	 * @param int $direction Negative for the column before, positive for the one after.
+	 * @return bool Whether the selected row has columns; at either end the selection stays where it is.
+	 */
+	public function step(int $direction): bool
+	{
+		$columns = $this->rows()[$this->selected]['columns'] ?? null;
+
+		if(!$columns || $direction === 0)
+		{
+			return false;
+		}
+
+		$ids = array_keys($columns);
+		$index = (int)array_search($this->column, $ids, true);
+		$next = max(0, min(count($ids) - 1, $index + ($direction <=> 0)));
+
+		if($ids[$next] !== $this->column)
+		{
+			$this->column = $ids[$next];
+			$this->columnOf[$this->selected] = $this->column;
+		}
+
+		return true;
 	}
 
 	/**
@@ -200,6 +420,35 @@ final class Menu
 			$item['disabled'] = $this->condition($item['disabled'] ?? false)
 				|| (($item['input'] ?? '') === 'select' && empty($item['options']));
 
+			$item['label'] = $this->live($item['label']);
+
+			if(isset($item['columns']))
+			{
+				$columns = [];
+
+				foreach($item['columns'] as $column => $definition)
+				{
+					if($this->condition($definition['hidden'] ?? false))
+					{
+						continue;
+					}
+
+					$definition['label'] = $this->live($definition['label'] ?? $column);
+					$definition['glyph'] = (string)$this->live($definition['glyph'] ?? '');
+					$definition['disabled'] = $item['disabled'] || $this->condition($definition['disabled'] ?? false);
+					$columns[$column] = $definition;
+				}
+
+				// A row whose columns are all hidden is not shown, and one whose columns are all disabled is disabled.
+				if(!$columns)
+				{
+					continue;
+				}
+
+				$item['columns'] = $columns;
+				$item['disabled'] = !in_array(false, array_column($columns, 'disabled'), true);
+			}
+
 			$rows[$id] = $item;
 		}
 
@@ -249,6 +498,16 @@ final class Menu
 			{
 				$item['value'] = ($item['get'])();
 			}
+
+			foreach($item['columns'] ?? [] as &$column)
+			{
+				if(is_array($column) && isset($column['get']))
+				{
+					$column['value'] = ($column['get'])();
+				}
+			}
+
+			unset($column);
 		}
 
 		unset($item);
@@ -258,11 +517,14 @@ final class Menu
 		{
 			$this->finishEdit();
 			$this->selected = array_key_first($rows);
+			$this->column = null;
 		}
 		elseif($this->editor && $rows[$this->selected]['disabled'])
 		{
 			$this->editor = null;
 		}
+
+		$this->settleColumn($rows);
 	}
 
 	/**
@@ -281,13 +543,34 @@ final class Menu
 	 */
 	public function select(string $id): bool
 	{
-		if(!isset($this->rows()[$id]) || $id === $this->selected)
+		$rows = $this->rows();
+
+		if(!isset($rows[$id]))
+		{
+			$row = $this->item($id)['row'] ?? null;
+
+			if($row === null || ($row === $this->selected && $id === $this->column))
+			{
+				return false;
+			}
+
+			$this->finishEdit();
+			$this->selected = $row;
+			$this->column = $id;
+			$this->settleColumn($rows);
+
+			return true;
+		}
+
+		if($id === $this->selected)
 		{
 			return false;
 		}
 
 		$this->finishEdit();
 		$this->selected = $id;
+		$this->column = null;
+		$this->settleColumn($rows);
 
 		return true;
 	}
@@ -301,17 +584,31 @@ final class Menu
 	 */
 	public function move(int $distance, bool $wrap = true): void
 	{
-		$ids = array_keys($this->rows());
+		$stops = $this->stops($this->rows());
 
-		if(!$ids)
+		if(!$stops)
 		{
 			return;
 		}
 
-		$index = (int)array_search($this->selected, $ids, true);
+		$index = 0;
+
+		foreach($stops as $i => [$row, $column])
+		{
+			if($row === $this->selected && ($column === null || $column === $this->column))
+			{
+				$index = $i;
+				break;
+			}
+		}
+
 		$next = $index + $distance;
-		$next = $wrap ? (($next % count($ids)) + count($ids)) % count($ids) : max(0, min(count($ids) - 1, $next));
-		$this->select($ids[$next]);
+		$next = $wrap
+			? (($next % count($stops)) + count($stops)) % count($stops)
+			: max(0, min(count($stops) - 1, $next));
+
+		[$row, $column] = $stops[$next];
+		$this->select($column ?? $row);
 	}
 
 	/**
@@ -345,6 +642,18 @@ final class Menu
 		}
 
 		$item = $this->rows()[$this->selected] ?? null;
+
+		if(isset($item['columns']))
+		{
+			$item = $this->column !== null ? ($item['columns'][$this->column] ?? null) : null;
+
+			if($item && !$item['disabled'] && isset($item['callback']))
+			{
+				($item['callback'])($this, $this->column);
+			}
+
+			return;
+		}
 
 		if(!$item || $item['disabled'])
 		{
@@ -420,7 +729,7 @@ final class Menu
 			return true;
 		}
 
-		if(!isset($this->rows()[$id]))
+		if($this->item($id) === null)
 		{
 			return false;
 		}
@@ -441,6 +750,8 @@ final class Menu
 		$this->stack[] = [
 			'items' => $this->items
 			, 'selected' => $this->selected
+			, 'column' => $this->column
+			, 'columnOf' => $this->columnOf
 			, 'title' => $this->title
 			, 'scroll' => $this->scroll
 			, 'orientation' => $this->orientation
@@ -449,6 +760,8 @@ final class Menu
 		];
 
 		$this->selected = null;
+		$this->column = null;
+		$this->columnOf = [];
 		$this->scroll = 0;
 		$this->orientation = self::VERTICAL;
 		$this->loader = null;
@@ -487,6 +800,8 @@ final class Menu
 
 		$this->items = $parent['items'];
 		$this->selected = $parent['selected'];
+		$this->column = $parent['column'];
+		$this->columnOf = $parent['columnOf'];
 		$this->title = $parent['title'];
 		$this->scroll = $parent['scroll'];
 		$this->orientation = $parent['orientation'];

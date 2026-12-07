@@ -21,6 +21,119 @@ test('snappy UI easing is frame-rate independent and settles exactly', function(
 	}
 });
 
+test('a row of columns is one stop whose columns are chosen across it', function() {
+	$pressed = [];
+
+	$press = function(Menu $menu, string $id) use (&$pressed): void { $pressed[] = $id; };
+
+	$playing = false;
+
+	$menu = new Menu([
+		'resume' => []
+		, 'music' => [
+			'label' => function() use (&$playing): string { return $playing ? 'Playing' : 'Paused'; }
+			, 'columns' => [
+				'previous' => ['glyph' => '⏮', 'label' => 'Previous track', 'callback' => $press]
+				, 'toggle' => [
+					'glyph' => function() use (&$playing): string { return $playing ? '⏸' : '▶'; }
+					, 'label' => 'Play or pause'
+					, 'subtext' => 'Starts or pauses the music.'
+					, 'callback' => function(Menu $menu, string $id) use (&$playing, $press): void {
+						$playing = !$playing;
+						$press($menu, $id);
+					}
+				]
+				, 'next' => ['glyph' => '⏭', 'label' => 'Next track', 'callback' => $press]
+			]
+		]
+		, 'options' => []
+	]);
+
+	$menu->open();
+	$input = new MenuInput;
+	check($menu->selected === 'resume' && $menu->column === null);
+	$input->update($menu, ['down' => 1], 0);
+	check($menu->selected === 'music' && $menu->column === 'previous', 'Arriving on the row selects its first column');
+	$input->update($menu, [], 0);
+	$input->update($menu, ['right' => 1], 0);
+	$input->update($menu, [], 0);
+	check($menu->selected === 'music' && $menu->column === 'toggle', 'Moving across the row changes its column');
+	$menu->activate();
+
+	check(
+		$pressed === ['toggle'] && $menu->rows()['music']['label'] === 'Playing' && $menu->rows()['music']['columns'][
+			'toggle'
+		]['glyph'] === '⏸'
+		, 'A column acts, and live labels and glyphs follow'
+	);
+
+	$input->update($menu, ['down' => 1], 0);
+	$input->update($menu, [], 0);
+	check($menu->selected === 'options' && $menu->column === null, 'Moving along the page leaves the row whole');
+	$input->update($menu, ['up' => 1], 0);
+	$input->update($menu, [], 0);
+	check($menu->selected === 'music' && $menu->column === 'toggle', 'Returning to the row returns to its column');
+
+	foreach([1, 1, 1] as $right)
+	{
+		$input->update($menu, ['right' => 1], 0);
+		$input->update($menu, [], 0);
+	}
+
+	check($menu->column === 'next', 'Moving across stops at the last column');
+
+	check(
+		$menu->press('previous') && $menu->column === 'previous' && end($pressed) === 'previous'
+		, 'A column is pressed by its ID'
+	);
+
+	check($menu->item('next')['row'] === 'music' && $menu->item('nothing') === null);
+	$menu->select('resume');
+	$menu->move(1);
+	check($menu->selected === 'music' && $menu->column === 'previous');
+	rejects(fn() => new Menu(['row' => ['columns' => []]]));
+	rejects(fn() => new Menu(['row' => ['columns' => ['row' => []]]]));
+	rejects(fn() => new Menu(['a' => ['columns' => ['x' => []]], 'b' => ['columns' => ['x' => []]]]));
+	rejects(fn() => new Menu(['row' => ['columns' => ['x' => ['input' => 'number']]]]));
+	rejects(fn() => new Menu(['row' => ['callback' => fn() => null, 'columns' => ['x' => []]]]));
+	rejects(fn() => new Menu(['row' => ['focus' => 'sideways', 'columns' => ['x' => []]]]));
+});
+
+test('an inline row of columns makes each column a stop along the page', function() {
+	$menu = new Menu([
+		'top' => []
+		, 'row' => [
+			'focus' => Menu::INLINE
+			, 'columns' => ['a' => [], 'b' => ['hidden' => true], 'c' => [], 'd' => ['disabled' => true]]
+		]
+		, 'bottom' => []
+	]);
+
+	$menu->open();
+	$seen = [];
+
+	for($i = 0; $i < 5; $i++)
+	{
+		$seen[] = $menu->selected . '/' . ($menu->column ?? '-');
+		$menu->move(1);
+	}
+
+	check(
+		$seen === ['top/-', 'row/a', 'row/c', 'row/d', 'bottom/-']
+		, 'Every visible column is a stop in order: ' . implode(' ', $seen)
+	);
+
+	$menu->select('c');
+	check($menu->step(-1) && $menu->column === 'a' && !$menu->step(0), 'Moving across steps to the neighboring column');
+	$menu->select('d');
+	$menu->activate();
+	check($menu->column === 'd', 'A disabled column is selected but does nothing');
+	$hidden = new Menu(['row' => ['columns' => ['x' => ['hidden' => true]]], 'other' => []]);
+	check(array_keys($hidden->rows()) === ['other'], 'A row with every column hidden is not shown');
+	$off = new Menu(['row' => ['columns' => ['x' => ['disabled' => true]]]]);
+	check($off->rows()['row']['disabled'], 'A row with every column disabled is disabled');
+});
+
 test('each wheel event moves one visible row regardless of HID line count', function() {
 	$items = [];
 

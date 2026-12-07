@@ -34,7 +34,8 @@ final class MenuRenderer
  * Mutable menu dimensions, colors, typography, and panel style.
  *
  * Text pages also read the optional `heading`, `name` and `note` colors, falling back to `selected`, `disabled`, and
- * three quarters of `foreground`. Rows that edit text or numbers publish regions marked `drag`.
+ * three quarters of `foreground`. `rowHeight` is each row's height in logical pixels, 20 or more; a taller row keeps
+ * its label and value centered. Rows that edit text or numbers publish regions marked `drag`.
  *
  * @var array<string,mixed> Mutable sizing, spacing, color, and panel settings.
  */
@@ -50,6 +51,7 @@ final class MenuRenderer
 		, 'highlight' => [.16, .22, .32, 1]
 		, 'selection' => [.2, .35, .6, 1]
 		, 'dimmer' => [0, 0, 0, .45]
+		, 'rowHeight' => 20
 	];
 	/** Whether navigation and action hints appear below the menu. */
 	public bool $showHints = true;
@@ -252,7 +254,7 @@ final class MenuRenderer
 		$s = max(.5, min((float)$this->style['scale'], $width / 320, $height / 180));
 		$pad = $this->style['padding'] * $s;
 		$w = max(1, min($this->style['width'], $width - 16));
-		$rowHeight = 20 * $s;
+		$rowHeight = $this->rowHeight() * $s;
 		$header = 24 * $s;
 		// The hint line keeps a clear gap below the selected row's description, so the two never read as one block.
 		$footer = ($this->showHints ? 44 : 20) * $s;
@@ -311,11 +313,12 @@ final class MenuRenderer
 
 		$line = $inner[1] + $header + $count * $rowHeight + 4 * $s;
 		// BindingMenu pages say what a capture waits for, or what a key already does, below their rows.
+		$selectedRow = $rows[$menu->selected] ?? [];
+		// A row of columns says what its selected column does, or what the row is for.
+		$subtext = ($selectedRow['columns'][$menu->column]['subtext'] ?? '') ?: ($selectedRow['subtext'] ?? '');
 		$message = $menu->loading
 			? 'Loading...'
-			: ($menu->error ?? (($rows[$menu->selected]['subtext'] ?? '')
-				?: (string)($menu->value('controls-message') ?? '')
-			));
+			: ($menu->error ?? ($subtext ?: (string)($menu->value('controls-message') ?? '')));
 
 		// Bitmap captions may be smaller than their rows, but fractional enlargement resamples the atlas before the
 		// host scales the game canvas. Keep every available source pixel whole; only a sub-native viewport may shrink.
@@ -353,6 +356,18 @@ final class MenuRenderer
 		$this->rects->render($this->boxes, $width, $height);
 		$this->sprites->render($this->batch, new Camera(0, 0, $width, $height), key: $this->batchKey);
 		$this->cache = $this->nextCache;
+	}
+
+	/**
+	 * Tell how tall a row is, in logical pixels: style['rowHeight'], at least the 20 its content is laid out in.
+	 *
+	 * @return float Row height before the screen scale.
+	 */
+	private function rowHeight(): float
+	{
+		$height = $this->style['rowHeight'] ?? 20;
+
+		return is_int($height) || is_float($height) ? max(20., (float)$height) : 20.;
 	}
 
 	/**
@@ -394,7 +409,7 @@ final class MenuRenderer
 		$s = max(.5, min((float)$this->style['scale'], $width / 320, $height / 180));
 		$pad = $this->style['padding'] * $s;
 		$w = max(1, min($this->style['width'], $width - 16));
-		$rowHeight = 20 * $s;
+		$rowHeight = $this->rowHeight() * $s;
 		$header = 24 * $s;
 		$footer = ($this->showHints ? 38 : 20) * $s;
 
@@ -702,6 +717,14 @@ final class MenuRenderer
 		}
 
 		$selected = $menu->selected === $id;
+
+		if(isset($item['columns']))
+		{
+			$this->columns($menu, $id, $item, $rect, $rowsClip, $visible, $scale);
+
+			return;
+		}
+
 		// A BindingMenu row shows what plays its action now, as a read-only value.
 		$bound = isset($item['bindingDevice']) && (string)($item['value'] ?? '') !== '';
 		$type = $item['input'] ?? ($bound ? 'output' : '');
@@ -712,6 +735,9 @@ final class MenuRenderer
 			$this->box($rect, $this->style['highlight'], $rowsClip);
 		}
 
+		// A row taller than the 20 pixels its content is laid out in keeps that content centered.
+		$y += ($h - 20 * $scale) / 2;
+		$h = 20 * $scale;
 		$labelWidth = $type !== '' ? $w * .49 : $w;
 		$align = $item['align'] ?? $this->style['align'];
 		$labelClip = $this->intersect([$x, $y, $labelWidth, $h], $rowsClip);
@@ -806,6 +832,121 @@ final class MenuRenderer
 		}
 
 		$this->regions[] = $region;
+	}
+
+	/**
+	 * Lay out a row of columns: its label, if it has one, then its columns side by side.
+	 *
+	 * A column shows its glyph when it has one, and otherwise its label. With a row label the columns stand
+	 * in the value half of the row, aligned by the row's `valueAlign` (right by default); without one they spread from
+	 * the row's alignment across its whole width. The selected column of the selected row is backed in the selection
+	 * color. Each column publishes its own region, carrying the row's ID as `row`.
+	 *
+	 * @param Menu $menu Owner of the selection.
+	 * @param string $id The row's ID.
+	 * @param array<string,mixed> $item The row, as Menu::rows() resolves it.
+	 * @param array{float,float,float,float} $rect Row rectangle before viewport clipping.
+	 * @param array{float,float,float,float} $rowsClip Visible scrolling row viewport.
+	 * @param array{float,float,float,float} $visible The row's visible part.
+	 * @param float $scale Screen scale for font metrics and padding.
+	 * @return void Appends the row's geometry and a region for each column.
+	 */
+	private function columns(
+		Menu $menu
+		, string $id
+		, array $item
+		, array $rect
+		, array $rowsClip
+		, array $visible
+		, float $scale
+	): void {
+		[$x, $y, $w, $h] = $rect;
+		$selected = $menu->selected === $id;
+		$align = $item['align'] ?? $this->style['align'];
+		$label = (string)$item['label'];
+
+		if($selected)
+		{
+			$this->box($rect, $this->style['highlight'], $rowsClip);
+		}
+
+		$y += ($h - 20 * $scale) / 2;
+		$h = 20 * $scale;
+
+		if($label !== '')
+		{
+			$labelClip = $this->intersect([$x, $y, $w * .49, $h], $rowsClip);
+			$color = $this->style[$item['disabled'] ? 'disabled' : ($selected ? 'selected' : 'foreground')];
+
+			if($labelClip[2] > 0 && $labelClip[3] > 0)
+			{
+				$this->text(
+					($selected ? '> ' : '  ') . $label
+					, $x + 2 * $scale
+					, $y + 4 * $scale
+					, $scale
+					, $color
+					, $labelClip
+					, align: $align
+				);
+			}
+		}
+
+		$area = $label !== '' ? [$x + $w * .52, $w * .48 - 4 * $scale] : [$x + 2 * $scale, $w - 4 * $scale];
+		$cellAlign = $label !== '' ? ($item['valueAlign'] ?? $this->style['valueAlign'] ?? 'right') : $align;
+		$cells = [];
+
+		foreach($item['columns'] as $column => $definition)
+		{
+			$shown = ($definition['glyph'] ?? '') !== '' ? $definition['glyph'] : (string)$definition['label'];
+			$width = max(20 * $scale, $this->font->layout($shown, $scale)['width'] + 12 * $scale);
+			$cells[$column] = [$definition, $shown, $width];
+		}
+
+		$total = array_sum(array_column($cells, 2));
+		$left = match($cellAlign)
+		{
+			'right' => $area[0] + $area[1] - $total,
+			'center' => $area[0] + ($area[1] - $total) / 2,
+			default => $area[0],
+		};
+
+		foreach($cells as $column => [$definition, $shown, $width])
+		{
+			$cell = [round($left), $y + 2 * $scale, round($width), $h - 4 * $scale];
+			$left += $width;
+			$chosen = $selected && $menu->column === $column;
+			$color = $this->style[$definition['disabled'] ? 'disabled' : ($chosen ? 'selected' : 'foreground')];
+
+			if($chosen)
+			{
+				$this->box($cell, $this->style['selection'], $rowsClip);
+			}
+
+			$this->text(
+				$shown
+				, $cell[0]
+				, $y + 4 * $scale
+				, $scale
+				, $color
+				, $this->intersect($cell, $rowsClip)
+				, align: 'center'
+				, alignWidth: $cell[2]
+			);
+
+			$region = $this->intersect($cell, $rowsClip);
+
+			if($region[2] > 0 && $region[3] > 0)
+			{
+				$this->regions[] = [
+					'id' => $column
+					, 'row' => $id
+					, 'label' => (string)$definition['label']
+					, 'disabled' => (bool)$definition['disabled']
+					, 'rect' => $region
+				];
+			}
+		}
 	}
 
 	/**

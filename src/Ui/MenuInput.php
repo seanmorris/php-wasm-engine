@@ -238,7 +238,8 @@ final class MenuInput
 				{
 					$menu->editor->move($direction);
 				}
-				else
+				// Across a row of columns the same keys move between its columns.
+				elseif(!$menu->step($direction))
 				{
 					$menu->adjust($direction);
 				}
@@ -412,7 +413,7 @@ final class MenuInput
 		}
 
 		$menu->select($hit['id']);
-		$item = $menu->rows()[$hit['id']] ?? null;
+		$item = $menu->item($hit['id']);
 
 		if(!$item || $item['disabled'])
 		{
