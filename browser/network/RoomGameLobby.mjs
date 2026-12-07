@@ -177,6 +177,32 @@ const validActionConfiguration = game => Array.isArray(game.actionTypes) && game
 
 const checkpointMode = game => game.checkpointMode ?? 'actor';
 
+const TERM = /^[A-Za-z][A-Za-z -]{0,23}$/;
+
+/**
+ * What the lobby calls a game's tables, opening one, and their rules. A racing game starts races rather than opening
+ * tables, for example: `terms: {table: 'race', tables: 'races', open: 'start', rules: 'Race rules'}`. Each word is
+ * lowercase as it sits mid-sentence; the lobby capitalizes it where a label starts with it.
+ */
+export const gameTerms = game => {
+	const table = game.terms?.table ?? 'table';
+
+	return Object.freeze({
+		table
+		, tables: game.terms?.tables ?? table + 's'
+		, open: game.terms?.open ?? 'open'
+		, rules: game.terms?.rules ?? 'House rules'
+	});
+};
+
+const validTerm = ([key, value]) => ['table', 'tables', 'open', 'rules'].includes(key)
+	&& typeof value === 'string' && TERM.test(value);
+
+const validTerms = terms => terms === undefined
+	|| (terms !== null && typeof terms === 'object' && !Array.isArray(terms) && Object.entries(terms).every(validTerm));
+
+const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
+
 const actionBatches = game => game.actionBatches ?? false;
 
 const validAction = (action, game) => {
@@ -272,6 +298,9 @@ export class RoomGameProtocol extends EventTarget
 		if(typeof actionBatches(game) !== 'boolean')
 		throw new RangeError('game.actionBatches must be boolean');
 
+		if(!validTerms(game.terms))
+		throw new RangeError('game.terms names a table, tables, open or rules in up to 24 letters, spaces or hyphens');
+
 		const stepTimeout = actionTimeoutMs(game);
 
 		if(stepTimeout !== null
@@ -288,6 +317,8 @@ export class RoomGameProtocol extends EventTarget
 			, actionBatches: actionBatches(game)
 			, actionTimeoutMs: stepTimeout
 		});
+
+		this.terms = gameTerms(game);
 
 		this.session = session;
 		// Seed openings live in storage shared by this account's tabs, so a tab that takes a seat over mid-exchange can
@@ -443,7 +474,7 @@ export class RoomGameProtocol extends EventTarget
 	{
 		this.requireConnected();
 
-		if(this.selected) throw new Error('Leave the current table before opening another');
+		if(this.selected) throw new Error(`Leave the current ${this.terms.table} before opening another`);
 
 		if(!validSettings(settings)) throw new Error('Table settings must be a plain JSON object of at most 4 KB');
 
@@ -468,13 +499,13 @@ export class RoomGameProtocol extends EventTarget
 		const url = acceptUrl(this.location, sessionId);
 		const displayName = this.profile().displayName ?? this.profile().id;
 		const verb = target ? `challenged ${target} to` : 'opened';
-		const callToAction = target ? 'Accept challenge' : 'Join table';
+		const callToAction = target ? 'Accept challenge' : `Join ${this.terms.table}`;
 		// Matrix clients without Phonics still see the house rules in the readable message.
 		const label = settings === null ? '' : this.settingsLabel(settings);
 		const rules = label ? ` (${label})` : '';
 		const body = target
 			? `${displayName} challenged ${target} to ${this.game.title ?? this.game.id}${rules}. Accept: ${url}`
-			: `${displayName} opened a ${this.game.title ?? this.game.id} table${rules}. Join: ${url}`;
+			: `${displayName} opened a ${this.game.title ?? this.game.id} ${this.terms.table}${rules}. Join: ${url}`;
 
 		const title = this.game.title ?? this.game.id;
 		const heading = `${escapeHtml(displayName)} ${escapeHtml(verb)} ${escapeHtml(title)}${escapeHtml(rules)}`;
@@ -550,11 +581,11 @@ export class RoomGameProtocol extends EventTarget
 
 		if(session.offer.target && session.offer.target !== me) throw new Error('This challenge is for another user');
 
-		if(session.offer.host === me) throw new Error('You already opened this table');
+		if(session.offer.host === me) throw new Error(`You already opened this ${this.terms.table}`);
 
-		if(session.seats) throw new Error('This table already has two players');
+		if(session.seats) throw new Error(`This ${this.terms.table} already has two players`);
 
-		if(session.status !== 'open') throw new Error('This table is no longer open');
+		if(session.status !== 'open') throw new Error(`This ${this.terms.table} is no longer open`);
 
 		const settingsProblem = this.settingsProblem(session.offer.settings ?? null);
 
@@ -574,7 +605,7 @@ export class RoomGameProtocol extends EventTarget
 
 		if(session.offer.target !== me) throw new Error('This challenge is for another user');
 
-		if(session.seats) throw new Error('This table has already started');
+		if(session.seats) throw new Error(`This ${this.terms.table} has already started`);
 
 		await this.child(session, 'cancel', {player: me, reason: 'declined'}, `cancel:${me}`);
 		session.status = 'expired';
@@ -612,7 +643,8 @@ export class RoomGameProtocol extends EventTarget
 	/** Select one table and local player or spectator role. */
 	select(root, role)
 	{
-		if(this.selected && this.selected !== root) throw new Error('Only one table can be open in this browser');
+		if(this.selected && this.selected !== root)
+			throw new Error(`Only one ${this.terms.table} can be open in this browser`);
 
 		this.selected = root;
 		const session = this.sessions.get(root);
@@ -1104,7 +1136,7 @@ export class RoomGameProtocol extends EventTarget
 		const session = this.sessions.get(this.selected);
 
 		if(!session || session.localRole !== 'player' || session.standby || !session.seats?.includes(this.profile().id))
-		throw new Error('This browser is not seated at a table');
+		throw new Error(`This browser is not seated at a ${this.terms.table}`);
 
 		return session;
 	}
@@ -1718,7 +1750,9 @@ export class RoomGameProtocol extends EventTarget
 		}
 
 		session.status = 'expired';
-		session.error = 'The seed exchange timed out. No winner was declared. Leave this table to start a new game.';
+		session.error = 'The seed exchange timed out. No winner was declared. '
+			+ `Leave this ${this.terms.table} to start a new game.`;
+
 		this.forgetSeedMaterial(session);
 
 		if(this.selected === session.root)
@@ -1878,7 +1912,7 @@ export class RoomGameProtocol extends EventTarget
 		{
 			session.status = 'expired';
 			session.error = 'Both players missed the time limit. No winner was declared. '
-				+ 'Leave this table to start a new game.';
+				+ `Leave this ${this.terms.table} to start a new game.`;
 
 			if(this.selected === session.root)
 			{
@@ -2342,8 +2376,8 @@ const SEAT_FOCUS_TEXT
 	= 'That tab’s title is flashing “Your game is here”. If it did not come forward, pick it from the '
 	+ 'tab bar.';
 
-const activityLabel = activity => ({
-	waiting: 'Waiting at a table'
+const activityLabel = (activity, terms) => ({
+	waiting: `Waiting at a ${terms.table}`
 	, active: 'Playing'
 	, spectating: 'Watching a game'
 })[activity?.state] ?? 'In the lobby';
@@ -2357,6 +2391,8 @@ export class EmbeddedRoomLobby
 	{
 		this.protocol = protocol;
 		this.canvas = canvas;
+		const {table, tables: tablesName, open} = protocol.terms;
+		this.terms = protocol.terms;
 		this.surface = canvas;
 		this.host = canvas.parentElement;
 		this.disposed = false;
@@ -2406,7 +2442,7 @@ export class EmbeddedRoomLobby
 		// In a game, the sidebar names the players and owns the only way out, which confirms before forfeiting.
 		this.matchCard = node('div', {class: 'phonics-ui-card phonics-room-match'});
 		this.matchTitle = node('strong');
-		this.leaveButton = node('button', {type: 'button'}, 'Leave table');
+		this.leaveButton = node('button', {type: 'button'}, `Leave ${table}`);
 		const matchRow = node('div', {class: 'phonics-ui-row'});
 		matchRow.append(this.leaveButton);
 		this.matchRules = node('p', {class: 'phonics-room-rules'});
@@ -2428,7 +2464,7 @@ export class EmbeddedRoomLobby
 
 		this.connectingCard.append(
 			node('strong', {}, 'Connecting to the lobby…')
-			, node('p', {}, 'Loading tables and chat.')
+			, node('p', {}, `Loading ${tablesName} and chat.`)
 		);
 
 		this.signinCard = node('div', {class: 'phonics-ui-card phonics-room-lobby-only'});
@@ -2441,7 +2477,8 @@ export class EmbeddedRoomLobby
 			, node(
 				'p'
 				, {}
-				, 'Open tables, challenge people, and chat. Matrix is an open chat network, and accounts are free.'
+				, `${capital(open)} ${tablesName}, challenge people, and chat. `
+					+ 'Matrix is an open chat network, and accounts are free.'
 			)
 			, signinRow
 			, node('p', {}, 'Sign-in opens in a pop-up window.')
@@ -2459,7 +2496,7 @@ export class EmbeddedRoomLobby
 		this.copyButton = node('button', {type: 'button'}, 'Copy link');
 		this.linkRow = node('div', {class: 'phonics-ui-row'});
 		this.linkRow.append(this.linkInput, this.copyButton);
-		this.cancelButton = node('button', {type: 'button'}, 'Cancel table');
+		this.cancelButton = node('button', {type: 'button'}, `Cancel ${table}`);
 		const waitingRow = node('div', {class: 'phonics-ui-row'});
 		waitingRow.append(this.cancelButton);
 		this.waitingRules = node('p', {class: 'phonics-room-rules'});
@@ -2471,14 +2508,14 @@ export class EmbeddedRoomLobby
 		);
 
 		const tablesHead = node('div', {class: 'phonics-ui-section-head'});
-		this.openButton = node('button', {type: 'button', class: 'is-primary'}, 'Open a table');
-		tablesHead.append(node('h3', {}, 'Tables'), this.openButton);
+		this.openButton = node('button', {type: 'button', class: 'is-primary'}, `${capital(open)} a ${table}`);
+		tablesHead.append(node('h3', {}, capital(tablesName)), this.openButton);
 		this.tableList = node('ul', {class: 'phonics-ui-list'});
 
 		this.tablesEmpty = node(
 			'p'
 			, {class: 'phonics-ui-empty'}
-			, 'No open tables yet. Open one, or challenge someone who is online.'
+			, `No open ${tablesName} yet. ${capital(open)} one, or challenge someone who is online.`
 		);
 
 		tables.append(tablesHead, this.tableList, this.tablesEmpty);
@@ -2570,7 +2607,8 @@ export class EmbeddedRoomLobby
 
 		this.notice = ({detail}) => {
 			const name = this.displayName(detail?.player);
-			const text = detail?.kind === 'declined' ? `${name} declined your challenge.` : `${name} closed the table.`;
+			const closed = `${name} closed the ${this.terms.table}.`;
+			const text = detail?.kind === 'declined' ? `${name} declined your challenge.` : closed;
 			this.addSystem(text);
 			this.setStatus('Connected');
 		};
@@ -2767,7 +2805,7 @@ export class EmbeddedRoomLobby
 		clearTimeout(this.confirmTimer);
 		this.confirmTimer = null;
 		this.confirmingLeave = false;
-		this.leaveButton.textContent = 'Leave table';
+		this.leaveButton.textContent = `Leave ${this.terms.table}`;
 		this.leaveButton.classList.remove('is-danger');
 	}
 
@@ -2809,7 +2847,7 @@ export class EmbeddedRoomLobby
 					, form
 					, problem: value => this.protocol.settingsProblem(value)
 					, describe: value => this.protocol.settingsLabel(value)
-					, submitLabel: target ? 'Send challenge' : 'Open table'
+					, submitLabel: target ? 'Send challenge' : `${capital(this.terms.open)} ${this.terms.table}`
 					, signal: this.signal
 				});
 
@@ -2901,7 +2939,7 @@ export class EmbeddedRoomLobby
 			, detail: 'Waiting for an answer'
 		};
 
-		return {name: `${host}’s table`, detail: `Open · expires in ${minutes} min`};
+		return {name: `${host}’s ${this.terms.table}`, detail: `Open · expires in ${minutes} min`};
 	}
 
 	/** Render tables, controls, and people from one protocol snapshot. */
@@ -3122,7 +3160,7 @@ export class EmbeddedRoomLobby
 		if(!this.confirmingLeave)
 		this.leaveButton.textContent = this.snapshot.standby
 			? 'Back to lobby'
-			: spectating ? 'Stop watching' : 'Leave table';
+			: spectating ? 'Stop watching' : `Leave ${this.terms.table}`;
 	}
 
 	/** Show the waiting card with its invite link and countdown while a table is not yet seated. */
@@ -3143,10 +3181,10 @@ export class EmbeddedRoomLobby
 		if(selected.status === 'expired')
 		{
 			this.ticker.stop();
-			this.waitingTitle.textContent = 'Table expired';
-			this.waitingText.textContent = selected.error ?? 'This table is no longer available.';
+			this.waitingTitle.textContent = `${capital(this.terms.table)} expired`;
+			this.waitingText.textContent = selected.error ?? `This ${this.terms.table} is no longer available.`;
 			this.linkRow.hidden = true;
-			this.cancelButton.textContent = 'Leave table';
+			this.cancelButton.textContent = `Leave ${this.terms.table}`;
 
 			return;
 		}
@@ -3162,7 +3200,7 @@ export class EmbeddedRoomLobby
 
 			this.linkInput.value = selected.link ?? '';
 			this.linkRow.hidden = !selected.link;
-			this.cancelButton.textContent = 'Cancel table';
+			this.cancelButton.textContent = `Cancel ${this.terms.table}`;
 
 			this.waiting = {
 				expiresAt: selected.expiresAt
@@ -3181,7 +3219,7 @@ export class EmbeddedRoomLobby
 
 			this.waitingTitle.replaceChildren(
 				node('span', {class: 'phonics-ui-pulse', 'aria-hidden': 'true'})
-				, spectating ? 'Loading the game…' : `Joining ${this.displayName(selected.host)}’s table…`
+				, spectating ? 'Loading the game…' : `Joining ${this.displayName(selected.host)}’s ${this.terms.table}…`
 			);
 
 			this.waitingText.textContent = spectating
@@ -3197,7 +3235,7 @@ export class EmbeddedRoomLobby
 	setRules(element, table)
 	{
 		element.hidden = !table?.settingsLabel;
-		element.textContent = table?.settingsLabel ? `House rules: ${table.settingsLabel}` : '';
+		element.textContent = table?.settingsLabel ? `${this.terms.rules}: ${table.settingsLabel}` : '';
 	}
 
 	/**
@@ -3299,7 +3337,7 @@ export class EmbeddedRoomLobby
 			id: peer.id
 			, name: peer.id === me ? `${name} (you)` : name
 			, avatarName: name
-			, detail: activityLabel(peer.activity)
+			, detail: activityLabel(peer.activity, this.protocol.terms)
 			, actions
 			, compact: true
 		});

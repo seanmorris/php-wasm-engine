@@ -4,6 +4,7 @@ import {InMemoryLobbyHub, InMemoryLobbyProvider} from '../../browser/network/InM
 import {
 	RoomGameProtocol
 	, gameAspectRatio
+	, gameTerms
 	, gameCanvasSize
 } from '../../browser/network/RoomGameLobby.mjs';
 
@@ -161,6 +162,30 @@ test('seedTimeoutMs validates its units and defaults to a two-minute exchange', 
 
 	for(const value of [null, 0, -1, 1.5, NaN, Infinity, '120000', false, {}, 2_147_483_648, Number.MAX_SAFE_INTEGER])
 	assert.throws(() => make(value), {name: 'RangeError', message: /game\.seedTimeoutMs.*milliseconds/});
+});
+
+test('a game may name its tables, and every game that does not keeps tables and house rules', t => {
+	const provider = new EventTarget;
+
+	const make = terms => new RoomGameProtocol({provider, game: {...game, terms}, session: {}});
+
+	assert.deepEqual({...gameTerms(game)}, {table: 'table', tables: 'tables', open: 'open', rules: 'House rules'});
+	const defaults = {open: 'open', rules: 'House rules'};
+
+	assert.deepEqual({...gameTerms({terms: {table: 'race'}})}, {table: 'race', tables: 'races', ...defaults});
+
+	const racing = make({table: 'race', tables: 'races', open: 'start', rules: 'Race rules'});
+	t.after(() => racing.close());
+	assert.deepEqual({...racing.terms}, {table: 'race', tables: 'races', open: 'start', rules: 'Race rules'});
+
+	const plain = make(undefined);
+	t.after(() => plain.close());
+	assert.equal(plain.terms.table, 'table');
+
+	const invalid = [null, 'race', ['race'], {seat: 'grid'}, {table: ''}, {table: 7}, {table: '<b>race</b>'}];
+
+	for(const terms of [...invalid, {rules: 'x'.repeat(25)}])
+	assert.throws(() => make(terms), {name: 'RangeError', message: /game\.terms/});
 });
 
 test('games may declare bounded opaque actions while legacy billiards actions stay strict', async t => {

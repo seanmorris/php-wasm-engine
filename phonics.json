@@ -458,7 +458,7 @@
     "browser/network/OAuthPopup.mjs": "sha256-eYLk22Yn1TAFbkMpzkkLURzv3VK/8GLXh4vp4syfbiM=",
     "browser/network/Protocol.mjs": "sha256-rnX4RpOMJ/AqztzhHwvYQjEsC7fvaE5MlJMHtraJ7X0=",
     "browser/network/ResourceNegotiator.mjs": "sha256-wzs6eTo7l45LtUFUheZhhBqRRAYm7EGBZ9E0hq2k710=",
-    "browser/network/RoomGameLobby.mjs": "sha256-O1WiTqXEwiwdHBRBOZ8vNONIeu5MK/LPRmQcyyieoZY=",
+    "browser/network/RoomGameLobby.mjs": "sha256-yuuzCvl/yI5mAYRBLc9JoUcjHQOTccldnLV5+rp6qtw=",
     "browser/network/ServiceRegistry.mjs": "sha256-QevUP40sjwFbofNZbp/fB2zOSFtncde+vvdWly5RaXs=",
     "browser/network/Values.mjs": "sha256-3hYPTE+sKJ+WNFTIUGKjpbA86HD1WTI3+ILLjgCjrDU=",
     "browser/network/WebRtcTransport.mjs": "sha256-kaZIyelI+1MJqMRc4LM3MwJ6CkBPRotdyz/69oRtluA=",
