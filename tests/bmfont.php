@@ -416,3 +416,33 @@ test('A BMFont fill font scales by its own capitals and adds only missing charac
 	near($font->width('A!'), 10 * 12 / 10 + 8 * 12 / 20);
 	near($font->lineHeight, 20 * 12 / 10);
 });
+
+test('A BMFont fill font of symbols alone takes the font\'s own scale', function() {
+	$model = bmfontModel();
+	// A play symbol drawn to the main font's metrics, with no capitals to measure it by.
+	$symbols = $model;
+	$symbols['chars'] = [
+		[
+			'id' => 0x25B6
+			, 'x' => 50
+			, 'y' => 2
+			, 'width' => 8
+			, 'height' => 10
+			, 'xoffset' => 1
+			, 'yoffset' => array_column($model['chars'], 'yoffset', 'id')[65]
+			, 'xadvance' => 10
+			, 'page' => 0
+			, 'chnl' => 15
+		]
+	];
+
+	$symbols['kernings'] = [];
+	$loader = bmfontFiles(['main.fnt' => bmfontText($model), 'symbols.fnt' => bmfontText($symbols)]);
+	$font = new BitmapFont($loader, 'main.fnt', options: ['capHeight' => 12, 'fill' => ['symbols.fnt']]);
+	$play = $font->layout('▶')['sprites'][0];
+	$capital = $font->layout('A')['sprites'][0];
+	near($play->scaleY, $capital->scaleY);
+	near($play->y, $capital->y);
+	near($font->width('▶'), $font->width('A'));
+	rejects(fn() => new BitmapFont($loader, 'symbols.fnt', options: ['capHeight' => 12]));
+});

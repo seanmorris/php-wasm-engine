@@ -29,6 +29,8 @@ final class BitmapFont
 	private array $glyphs = [];
 	/** Logical kerning between two characters, keyed by the pair joined with a NUL byte. */
 	private array $kerning = [];
+	/** The BMFont's capital top and source pixels to a logical pixel, for a symbol-only fill font to share. */
+	private ?array $bmScale = null;
 	/** Fallback glyph used when a requested codepoint is absent. */
 	private string $fallback;
 	/** Glyph drawn for a missing character when the font has no fallback character: nothing, a space wide. */
@@ -200,7 +202,8 @@ final class BitmapFont
 	 * @param array<string,mixed> $font The font as BMFont::parse() reads it.
 	 * @param string $path The description's path, which page files are relative to.
 	 * @param array<string,mixed> $options The constructor's options. A fill font is scaled by the same capHeight or
-	 * pixelRatio, measured by its own capitals.
+	 * pixelRatio, measured by its own capitals; a fill font with no capitals, of symbols alone, takes the BMFont's
+	 * scale and capital top, so it must be drawn to the same line metrics.
 	 * @param bool $fill Whether the font only stands in for characters the font lacks.
 	 * @return void Sets the line metrics, fallback and case folding, and adds the glyphs and kerning. A fill font adds
 	 * only the glyphs for characters the font has none for.
@@ -224,12 +227,28 @@ final class BitmapFont
 				throw new \InvalidArgumentException('Give a BMFont either capHeight or pixelRatio');
 			}
 
-			// The capitals' top and height come from the first flat-topped capital the font has.
-			$capital = $chars['H'] ?? $chars['I'] ?? $chars['E'] ?? $chars['T'] ?? $chars['X']
-				?? throw new \InvalidArgumentException('capHeight needs a font with H, I, E, T or X');
+			// The capitals' top and height come from the first flat-topped capital the font has. A fill font of symbols
+			// alone, drawn to the font's own line metrics, takes the font's.
+			$capital = $chars['H'] ?? $chars['I'] ?? $chars['E'] ?? $chars['T'] ?? $chars['X'] ?? null;
 
-			$capTop = $capital['yoffset'];
-			$ratio = self::positive($font['common']['base'] - $capTop) / self::positive($options['capHeight']);
+			if($capital === null && $fill && $this->bmScale !== null)
+			{
+				[$capTop, $ratio] = $this->bmScale;
+			}
+			elseif($capital === null)
+			{
+				throw new \InvalidArgumentException('capHeight needs a font with H, I, E, T or X');
+			}
+			else
+			{
+				$capTop = $capital['yoffset'];
+				$ratio = self::positive($font['common']['base'] - $capTop) / self::positive($options['capHeight']);
+			}
+		}
+
+		if(!$fill)
+		{
+			$this->bmScale = [$capTop, $ratio];
 		}
 
 		$smooth = (bool)($options['smooth'] ?? $ratio !== 1.0);
