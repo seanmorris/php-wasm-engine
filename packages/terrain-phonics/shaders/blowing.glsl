@@ -8,6 +8,9 @@
 // shift against the ground as the eye moves and pile up into an even veil toward the distance, where the eye
 // looks along the layer.
 //
+// Snow is drawn stronger than sand. Pale sand shows well on dark pavement. Snow blows over a road that is already
+// pale with it, where a veil as faint as sand's cannot be seen at all.
+//
 // How much snow blows and how much sand, each from 0 to 1 with the wind's strength already counted; how far the
 // wind has carried the streamers, in meters; and the height they reach, in meters.
 uniform vec4 uBlowing;
@@ -36,7 +39,8 @@ float terrainBlowingNoise(vec2 at, float blur)
 // How much of the light from a point on the ground the layer stops on its way to the eye.
 // @param world The point on the ground. @param toEye The unit direction from it back to the eye.
 // @param normal The ground's upward direction there. @param amount How much is blowing there, from 0 to 1.
-float terrainBlowing(vec3 world, vec3 toEye, vec3 normal, float amount)
+// @param snowy How much of what blows there is snow: 0 for sand alone, 1 for snow alone.
+float terrainBlowing(vec3 world, vec3 toEye, vec3 normal, float amount, float snowy)
 {
 	// How squarely the sight line meets the ground: 1 straight down onto it, near 0 skimming along it. The layer
 	// lies along the ground, so a slope that faces the eye is seen through less of it than level ground seen at
@@ -104,13 +108,15 @@ float terrainBlowing(vec3 world, vec3 toEye, vec3 normal, float amount)
 			float slow = terrainBlowingNoise(vec2((at.x - drift) / 420., at.y / 70.), blurSlow + SOFT);
 			float quick = terrainBlowingNoise(vec2((at.x - 1.6 * drift) / 160., at.y / 28.) + .37, blurQuick + SOFT);
 			// Long soft streamers, and finer ones that run ahead of them and are densest where the long ones
-			// gather. Each is a little under half a band along its pattern's middle value and a little over half a
-			// patch where the pattern is high. Bands alone trace lines that close into loops, like the grain of
-			// wood. The patches fill them out into drifts. Both average what the even layer does.
+			// gather. Each is partly a band along its pattern's middle value and partly a patch where the pattern
+			// is high: a little over half patch for sand, seven tenths for snow. Bands alone trace lines that close
+			// into loops, like the grain of wood. The patches fill them out into drifts. Both average what the
+			// even layer does.
 			float bands = .78 * lessSlow * pow(1. - abs(2. * slow - 1.), 2.);
 			float wisps = .73 * lessQuick * pow(1. - abs(2. * quick - 1.), 2.5);
-			bands = mix(bands, .66 * smoothstep(.3, .7, slow), .55);
-			wisps = mix(wisps, .56 * smoothstep(.3, .7, quick), .55);
+			float filled = mix(.55, .7, snowy);
+			bands = mix(bands, .66 * smoothstep(.3, .7, slow), filled);
+			wisps = mix(wisps, .56 * smoothstep(.3, .7, quick), filled);
 			float streamers = .75 * mix(bands, .33, evenSlow)
 				+ .55 * mix(wisps, .28, evenQuick) * (.4 + .6 * mix(slow, .5, level));
 			// The layer is thickest at the ground and gone at its top. Each step counts for the middle of its own
@@ -120,9 +126,10 @@ float terrainBlowing(vec3 world, vec3 toEye, vec3 normal, float amount)
 			thick += streamers * low * low;
 		}
 
-		// The streamers count for two fifths of the layer and its even average for the rest, so they show as
-		// lighter and heavier drifts in a veil, not as marks on bare ground.
-		thick = mix(even, thick, .4);
+		// Sand's streamers count for two fifths of the layer and its even average for the rest, so they show as
+		// lighter and heavier drifts in a veil, not as marks on bare ground. Snow's are drawn half again as strong
+		// as they are, which leaves bare gaps between them, because white drifts on a pale road need that to show.
+		thick = max(0., mix(even, thick, mix(.4, 1.5, snowy)));
 	}
 
 	// Gusts cross the land in patches a few kilometers long: full strength in one, a quarter between them.
@@ -136,8 +143,9 @@ float terrainBlowing(vec3 world, vec3 toEye, vec3 normal, float amount)
 	// sand the eye looks through: it starts out exactly as the sand's own depth would have it, then rises ever
 	// more slowly toward a share it never reaches, which is set by how much is blowing: a fifth of the light at
 	// an eighth of full strength, a third at a quarter, under two thirds at full. Nothing in it depends on any
-	// one distance, so no edge hangs on the road ahead.
-	float most = max(1. - exp(-pow(blown, .7)), .001);
+	// one distance, so no edge hangs on the road ahead. Snow may hide more, up to nine tenths at full strength:
+	// it hides a road that is white already.
+	float most = max(1. - exp(-pow(blown, .7) * mix(1., 2.5, snowy)), .001);
 	float depth = even / STEPS * path * blown * 3.2;
 	float veil = most * depth / (depth + most);
 
