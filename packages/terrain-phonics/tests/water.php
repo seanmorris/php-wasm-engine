@@ -280,7 +280,7 @@ $expect(
 	abs($chop[2] - .5) < 1e-12 && abs(hypot($chop[0], $chop[1]) - 1) < 1e-9 && $plain['chop'][2] === 0.
 	&& $plain['chopWaves'] === [] && count($waves) === TerrainPhonics\Water::CHOP_WAVES
 	&& abs(hypot($waves[0][0], $waves[0][1]) * $waves[0][3] - 1) < 1e-9 && abs($waves[5][2]) <= 2 * M_PI
-	, 'the short chop runs with the first wave, scales with the waves and is packed for the shader; plain water has none'
+	, 'short chop follows the first wave, scales with wave height and reaches the shader only on rough water'
 );
 
 echo "Water and watercraft: {$checks} checks passed\n";

@@ -350,7 +350,7 @@
     "src/Physics/Terrain.php": "sha256-IrarHu7di7Gu6D5lqP8lSUhwjMuSKdlOvlBmvxGRMh8=",
     "src/Random/RandomStream.php": "sha256-uQZQrU9IDVEH18QRR19yeJZOuFHAYxqI/KShF2j15A4=",
     "src/Render/Atlas.php": "sha256-h/jD7Br56J6wWR+DUrQJPo9wYnPypXwrN4PBGtEhMrU=",
-    "src/Render/BMFont.php": "sha256-h3WdZb3mR3UAf+EjWRpQaOg87ghtpBJpgCbzRS7mY3Q=",
+    "src/Render/BMFont.php": "sha256-BfGePBRWKb7mnV1NOky6/Gx3IgQuXFyTiOsYVjZkz1A=",
     "src/Render/BackdropTwistRenderer.php": "sha256-d4FcoRvbhkP5CTN5ZKjIOx+cdclZyIF3raTPPYEBAWY=",
     "src/Render/BitmapFont.php": "sha256-urROk4uj+yUv+cRheWWhtkg9WGjQJXT+s9E89fCnX90=",
     "src/Render/Camera.php": "sha256-r2WgvJXsHuKHw45rIMvgo6JiJntTVYICoExGGzkXxjE=",

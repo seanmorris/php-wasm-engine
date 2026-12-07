@@ -752,18 +752,28 @@ foreach([.5, 1., 2.] as $quality)
 
 check(Clipmap::roadsidePad(76, 32.) === 0, 'Very coarse grids skip roadside processing entirely.');
 $ridgeRecipe = (new Recipe(['preset' => 'mountain', 'spacing' => 1]))->values();
-foreach([.5, 1.] as $quality) {
-	foreach([false,true] as $driving) {
+
+foreach([.5, 1.] as $quality)
+{
+	foreach([false,true] as $driving)
+	{
 		$spans = Clipmap::spans($ridgeRecipe, $quality, $driving, true);
 		// Four-meter triangles can resolve both shoulders across the mountain circuit's 30 m pavement.
 		$reach = ($spans[2] / 2 - Clipmap::transition($spans[2])) * 4.;
 		check($reach >= ($quality < .75 ? 128. : 176.), 'The bend ahead stays detailed in driving and free flight.');
 	}
 }
-check(Clipmap::spans($ridgeRecipe, 2., true, true) === Clipmap::spans($ridgeRecipe, 2., true),
-	'Detailed roads keep their native mesh.');
-check(Clipmap::spans($canyonRecipe, 1., false, true) === Clipmap::spans($canyonRecipe, 1.),
-	'Balanced cliff rings already resolve the road corridor.');
+
+check(
+	Clipmap::spans($ridgeRecipe, 2., true, true) === Clipmap::spans($ridgeRecipe, 2., true)
+	, 'Detailed roads keep their native mesh.'
+);
+
+check(
+	Clipmap::spans($canyonRecipe, 1., false, true) === Clipmap::spans($canyonRecipe, 1.)
+	, 'Balanced cliff rings already resolve the road corridor.'
+);
+
 $graded = new Landscape(['worldSize' => 512, 'spacing' => 1]);
 
 $graded->queue([
@@ -777,28 +787,49 @@ $graded->commit();
 $shoulders = new RoadsideDetail($graded->roads());
 
 // The same opposing banks, one along each diagonal, viewed from either driving direction.
+
 $diagonalRoad = static fn(array $points) => ['width' => 36., '_road' => ['radius' => 34., 'samples' => $points]];
+
 $directionMap = static function(array $roads): ?array {
 	$work = (new RoadsideDetail($roads))->diagonalMap(1.);
-	foreach($work as $_) {}
+
+	foreach($work as $_)
+	{
+	}
+
 	return $work->getReturn();
 };
+
 $rising = [[-512.,0.,-512.],[0.,0.,0.],[512.,0.,512.]];
 $falling = [[-512.,0.,512.],[-256.,0.,256.]];
 check($directionMap([$diagonalRoad($falling)]) === null, 'A descending bank already follows the regular strips.');
 $map = $directionMap([$diagonalRoad($rising),$diagonalRoad($falling)]);
-check($map === $directionMap([$diagonalRoad(array_reverse($rising)),$diagonalRoad(array_reverse($falling))]),
-	'The terrain triangulation is independent of driving direction.');
-$codeAt = static fn(int $x,int $z) => ord($map['bytes'][($z-$map['origin'][1])*$map['width']+$x-$map['origin'][0]]);
-check(($codeAt(-6,-6) & 1) === 1 && ($codeAt(-6,5) & 1) === 0 && $map['level'] === 6,
-	'Opposing diagonal roads use opposite faces, including west of the origin.');
-for($z=$map['origin'][1]; $z<$map['origin'][1]+$map['height']; $z++)
-for($x=$map['origin'][0]; $x<$map['origin'][0]+$map['width']; $x++) {
-	$code = $codeAt($x,$z);
-	for($i=0; $i<4; $i++) {
-		$parent = ($code >> ($i+2)) & 1;
+
+check(
+	$map === $directionMap([$diagonalRoad(array_reverse($rising)),$diagonalRoad(array_reverse($falling))])
+	, 'The terrain triangulation is independent of driving direction.'
+);
+
+[$originX, $originZ] = $map['origin'];
+
+$codeAt = static fn(int $x, int $z) => ord($map['bytes'][($z - $originZ) * $map['width'] + $x - $originX]);
+
+check(
+	($codeAt(-6, -6) & 1) === 1 && ($codeAt(-6, 5) & 1) === 0 && $map['level'] === 6
+	, 'Opposing diagonal roads use opposite faces, including west of the origin.'
+);
+
+for($z = $map['origin'][1]; $z < $map['origin'][1] + $map['height']; $z++)
+for($x = $map['origin'][0]; $x < $map['origin'][0] + $map['width']; $x++)
+{
+	$code = $codeAt($x, $z);
+
+	for($i = 0; $i < 4; $i++)
+	{
+		$parent = ($code >> ($i + 2)) & 1;
 		$bisected = ((($x >> $i) ^ ($z >> $i)) & 1) !== $parent;
-		if($bisected) check((($code >> ($i+1)) & 1) === $parent, 'A refined face preserves its parent diagonal.');
+
+		if($bisected) check((($code >> ($i + 1)) & 1) === $parent, 'A refined face preserves its parent diagonal.');
 	}
 }
 
@@ -913,41 +944,80 @@ check(
 $type = new ReflectionClass(Clipmap::class);
 $overlay = $type->newInstanceWithoutConstructor();
 $levels = $type->getProperty('levels');
-$levels->setValue($overlay, [['step'=>2.], ['step'=>4.]]);
+$levels->setValue($overlay, [['step' => 2.], ['step' => 4.]]);
+
 // The near/far split must cover exactly the visible cells, including negative coordinates and sparse levels.
-foreach([[0.,0.,0.], [-7.5,20.,4.1], [100.,0.,100.]] as $eye) {
-	$groups = [1=>[[-5,-4,1,2],[1,-4,8,2]]];
-	[$far,$near] = $overlay->surfaceGroups($groups,$eye,6.);
+foreach([[0.,0.,0.], [-7.5,20.,4.1], [100.,0.,100.]] as $eye)
+{
+	$groups = [1 => [[-5,-4,1,2],[1,-4,8,2]]];
+	[$far,$near] = $overlay->surfaceGroups($groups, $eye, 6.);
 	$cells = [];
-	foreach([$far,$near] as $kind=>$batch) foreach($batch as $level=>$strips) {
-		check($level===1, 'Splitting must preserve a sparse level index.');
-		foreach($strips as [$left,$top,$right,$bottom]) {
-			for($z=$top;$z<$bottom;$z++) for($x=$left;$x<$right;$x++) {
+
+	foreach([$far,$near] as $kind => $batch)
+	foreach($batch as $level => $strips)
+	{
+		check($level === 1, 'Splitting must preserve a sparse level index.');
+
+		foreach($strips as [$left,$top,$right,$bottom])
+		{
+			for($z = $top; $z < $bottom; $z++)
+			for($x = $left; $x < $right; $x++)
+			{
 				check(!isset($cells["$x,$z"]), 'LOD strips must never overlap.');
-				$close = $x>=floor(($eye[0]-6.)/4.)-1 && $x<ceil(($eye[0]+6.)/4.)+1
-					&& $z>=floor(($eye[2]-6.)/4.)-1 && $z<ceil(($eye[2]+6.)/4.)+1;
-				check($kind===(int)$close, 'Every cell must select its own side of the padded transition.');
+				$close = $x >= floor(($eye[0] - 6.) / 4.) - 1 && $x < ceil(($eye[0] + 6.) / 4.) + 1
+					&& $z >= floor(($eye[2] - 6.) / 4.) - 1 && $z < ceil(($eye[2] + 6.) / 4.) + 1;
+
+				check($kind === (int)$close, 'Every cell must select its own side of the padded transition.');
 				$cells["$x,$z"] = true;
 			}
 		}
 	}
-	check(count($cells)===13*6, 'Material resolution must never cut a hole in the mesh.');
+
+	check(count($cells) === 13 * 6, 'Material resolution must never cut a hole in the mesh.');
 }
+
 $plan = $type->getMethod('overlayGroups');
 $visible = [[[-8,-2,0,2]], [[0,-2,8,2]]];
-$regions = ['west'=>[-12.,-4.,-4.,0.], 'east'=>[8.,0.,12.,4.]];
+$regions = ['west' => [-12.,-4.,-4.,0.], 'east' => [8.,0.,12.,4.]];
 $expected = [[[-7,-2,-1,1,'west']], [[1,-1,4,2,'east']]];
-foreach([1,2] as $pass) {
+
+foreach([1,2] as $pass)
+{
 	check($expected === $plan->invoke($overlay, $visible, $regions), 'Cold and warm decal plans clip at each LOD.');
 }
+
 $visible[0] = [[0,-2,8,2]];
 $expected[0] = [[3,-1,7,2,'east']];
-check($expected === $plan->invoke($overlay, $visible, $regions), 'Scrolling only the fine grid updates its draw cells.');
-$levels->setValue($overlay, [['step'=>4.], ['step'=>4.]]);
+
+check(
+	$expected === $plan->invoke($overlay, $visible, $regions)
+	, 'Scrolling only the fine grid updates its draw cells.'
+);
+
+$levels->setValue($overlay, [['step' => 4.], ['step' => 4.]]);
 $expected[0] = $expected[1];
-check($expected === $plan->invoke($overlay, $visible, $regions), 'Changing the grid spacing invalidates cell coordinates.');
-check([] === $plan->invoke($overlay, $visible, ['far'=>[100.,100.,102.,102.]]), 'Moving the decal invalidates both LODs.');
-check([] === $plan->invoke($overlay, $visible, ['touch'=>[-8.,-4.,-4.,0.]]), 'Only touching the outer padded edge draws nothing.');
-check([1=>$expected[1]] === $plan->invoke($overlay, [1=>$visible[1]], $regions), 'A hidden grid cannot replay cached strips.');
+
+check(
+	$expected === $plan->invoke($overlay, $visible, $regions)
+	, 'Changing the grid spacing invalidates cell coordinates.'
+);
+
+check([] === $plan->invoke($overlay, $visible, [
+	'far' => [100.,100.,102.,102.]
+]), 'Moving the decal invalidates both LODs.'
+);
+
+check([] === $plan->invoke($overlay, $visible, [
+	'touch' => [-8.,-4.,-4.,0.]
+]), 'Only touching the outer padded edge draws nothing.'
+);
+
+check([
+	1 => $expected[1]
+] === $plan->invoke($overlay, [
+	1 => $visible[1]
+], $regions
+), 'A hidden grid cannot replay cached strips.'
+);
 
 echo "Clipmap and expanded terrain recipe checks passed.\n";

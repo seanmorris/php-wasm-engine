@@ -7,232 +7,253 @@ import {chromium} from '@playwright/test';
 
 for(const advanced of [false,true])
 for(const placement of (advanced ? ['solo','join','grid'] : ['solo','join']))
-test(placement === 'grid' ? 'Seven-tile GPU terrain agrees with PHP at seams, corners and empty cells' : (advanced ? 'Authored terrain: ' : '')+(placement === 'join'
-	? 'GPU heights agree with PHP throughout a two- or three-map landscape junction'
-	: 'GPU heights and road materials agree with PHP on cliffs, banks, intersections and world edges'
-), async() => {
-	const cases = JSON.parse(
-		execFileSync('php', [fileURLToPath(new URL('elevation-reference.php', import.meta.url))], {maxBuffer: 16<<20})
-	);
+test(
+	placement === 'grid'
+		? 'Seven-tile GPU terrain agrees with PHP at seams, corners and empty cells'
+		: (advanced ? 'Authored terrain: ' : '')+(placement === 'join'
+			? 'GPU heights agree with PHP throughout a two- or three-map landscape junction'
+			: 'GPU heights and road materials agree with PHP on cliffs, banks, intersections and world edges'
+		)
+	, async() => {
+		const cases = JSON.parse(
+			execFileSync(
+				'php'
+				, [fileURLToPath(new URL('elevation-reference.php', import.meta.url))]
+				, {maxBuffer: 16<<20}
+			)
+		);
 
-	const source = name => readFileSync(new URL('../shaders/' + name, import.meta.url), 'utf8');
+		const source = name => readFileSync(new URL('../shaders/' + name, import.meta.url), 'utf8');
 
-	const browser = await chromium.launch({
-		executablePath: process.env.CHROMIUM || '/usr/bin/chromium'
-		, args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
-	});
+		const browser = await chromium.launch({
+			executablePath: process.env.CHROMIUM || '/usr/bin/chromium'
+			, args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
+		});
 
-	try
-	{
-		const page = await browser.newPage();
+		try
+		{
+			const page = await browser.newPage();
 
-		const errors = await page.evaluate(({cases,vert,frag}) => {
-			const canvas = document.createElement('canvas');
-			canvas.width = 32;
-			canvas.height = 1;
-			const gl = canvas.getContext('webgl2', {antialias: false});
-			const program = gl.createProgram();
+			const errors = await page.evaluate(({cases,vert,frag}) => {
+				const canvas = document.createElement('canvas');
+				canvas.width = 32;
+				canvas.height = 1;
+				const gl = canvas.getContext('webgl2', {antialias: false});
+				const program = gl.createProgram();
 
-			for(const [type,text] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]])
-			{
-				const shader = gl.createShader(type);
-				gl.shaderSource(shader, text);
-				gl.compileShader(shader);
+				for(const [type,text] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]])
+				{
+					const shader = gl.createShader(type);
+					gl.shaderSource(shader, text);
+					gl.compileShader(shader);
 
-				if(!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+					if(!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
 
-				gl.attachShader(program, shader);
-			}
-
-			gl.linkProgram(program);
-			gl.useProgram(program);
-
-			const loc = name => gl.getUniformLocation(program, name);
-			gl.disable(gl.DITHER);
-			gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-			const target = gl.createTexture(), fbo = gl.createFramebuffer();
-			const permutation = gl.getParameter(gl.TEXTURE_BINDING_2D);
-			gl.bindTexture(gl.TEXTURE_2D, target);
-			gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 32, 1);
-			gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-			gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
-			const ink = gl.createTexture();
-			gl.bindTexture(gl.TEXTURE_2D, ink);
-			gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 32, 1);
-			gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, ink, 0);
-			gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
-			gl.bindTexture(gl.TEXTURE_2D, permutation);
-			gl.viewport(0, 0, 32, 1);
-			gl.uniform1i(loc('uPacked'), 1);
-			gl.uniform1f(loc('uStep'), 1);
-			gl.uniform4f(loc('uRegion'), 16384, 0, 1, 0);
-
-			return cases.map(({recipe: r,perm,samples,atlas,origins,axes}) => {
-				const coast = r.surround === 'coastline';
-				gl.uniform4f(loc('uRegion'), r.worldSize / 2, coast ? 4 : 0, r.transitionWidth, r.waterLevel);
-				if(coast) {
-					const angle = (r.domainRotation + r.coastBearing)*Math.PI/180;
-					gl.uniform4f(loc('uShore'), Math.cos(angle), Math.sin(angle),
-						Math.cos(angle)*r.noiseOffsetX + Math.sin(angle)*r.noiseOffsetZ - (r.coastOffset ?? 0), r.coastWidth);
+					gl.attachShader(program, shader);
 				}
 
-				if(atlas)
-				{
-					gl.activeTexture(gl.TEXTURE1);
-					gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-					const bytes = Uint8Array.from(atob(atlas.bytes), c => c.charCodeAt(0));
+				gl.linkProgram(program);
+				gl.useProgram(program);
+
+				const loc = name => gl.getUniformLocation(program, name);
+				gl.disable(gl.DITHER);
+				gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+				const target = gl.createTexture(), fbo = gl.createFramebuffer();
+				const permutation = gl.getParameter(gl.TEXTURE_BINDING_2D);
+				gl.bindTexture(gl.TEXTURE_2D, target);
+				gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 32, 1);
+				gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+				gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
+				const ink = gl.createTexture();
+				gl.bindTexture(gl.TEXTURE_2D, ink);
+				gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 32, 1);
+				gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, ink, 0);
+				gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+				gl.bindTexture(gl.TEXTURE_2D, permutation);
+				gl.viewport(0, 0, 32, 1);
+				gl.uniform1i(loc('uPacked'), 1);
+				gl.uniform1f(loc('uStep'), 1);
+				gl.uniform4f(loc('uRegion'), 16384, 0, 1, 0);
+
+				return cases.map(({recipe: r,perm,samples,atlas,origins,axes}) => {
+					const coast = r.surround === 'coastline';
+					gl.uniform4f(loc('uRegion'), r.worldSize / 2, coast ? 4 : 0, r.transitionWidth, r.waterLevel);
+
+					if(coast)
+					{
+						const angle = (r.domainRotation + r.coastBearing)*Math.PI/180;
+
+						gl.uniform4f(
+							loc('uShore')
+							, Math.cos(angle)
+							, Math.sin(angle)
+							, Math.cos(angle)*r.noiseOffsetX + Math.sin(angle)*r.noiseOffsetZ - (r.coastOffset ?? 0)
+							, r.coastWidth
+						);
+					}
+
+					if(atlas)
+					{
+						gl.activeTexture(gl.TEXTURE1);
+						gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+						const bytes = Uint8Array.from(atob(atlas.bytes), c => c.charCodeAt(0));
+
+						gl.texImage2D(
+							gl.TEXTURE_2D
+							, 0
+							, gl.RGBA32F
+							, atlas.width
+							, atlas.height
+							, 0
+							, gl.RGBA
+							, gl.FLOAT
+							, new Float32Array(bytes.buffer)
+						);
+
+						gl.uniform1i(loc('uRoadAtlas'), 1);
+						gl.uniform4i(loc('uRoadGrid'), atlas.directory, atlas.blocksAcross, atlas.minTile, atlas.cell);
+						gl.activeTexture(gl.TEXTURE0);
+					}
+
+					const forms = r.grid?.tiles.map(tile => tile.recipe) ?? [r,...(r.join?.destinations ?? [])];
 
 					gl.texImage2D(
 						gl.TEXTURE_2D
 						, 0
-						, gl.RGBA32F
-						, atlas.width
-						, atlas.height
+						, gl.R8
+						, 256
+						, forms.length
 						, 0
-						, gl.RGBA
-						, gl.FLOAT
-						, new Float32Array(bytes.buffer)
+						, gl.RED
+						, gl.UNSIGNED_BYTE
+						, new Uint8Array(perm)
 					);
 
-					gl.uniform1i(loc('uRoadAtlas'), 1);
-					gl.uniform4i(loc('uRoadGrid'), atlas.directory, atlas.blocksAcross, atlas.minTile, atlas.cell);
-					gl.activeTexture(gl.TEXTURE0);
-				}
+					gl.uniform1i(loc('uBlendProfile'), Number(r.join?.version === 2));
+					gl.uniform1i(loc('uFormCount'), forms.length);
+					gl.uniform1f(loc('uJoinWidth'), r.grid?.span ?? 4096);
 
-				const forms = r.grid?.tiles.map(tile => tile.recipe) ?? [r,...(r.join?.destinations ?? [])];
-
-				gl.texImage2D(
-					gl.TEXTURE_2D
-					, 0
-					, gl.R8
-					, 256
-					, forms.length
-					, 0
-					, gl.RED
-					, gl.UNSIGNED_BYTE
-					, new Uint8Array(perm)
-				);
-
-				gl.uniform1i(loc('uBlendProfile'), Number(r.join?.version === 2));
-				gl.uniform1i(loc('uFormCount'), forms.length);
-				gl.uniform1f(loc('uJoinWidth'), r.grid?.span ?? 4096);
-
-				for(const [i,form] of forms.entries())
-				{
-
-					const field = name => loc(r.join || r.grid ? name + 'Set[' + i + ']' : name);
-
-					if(axes)
+					for(const [i,form] of forms.entries())
 					{
 
-						const opt = name => loc(name + 'Set' + (r.join || r.grid ? '[' + i + ']' : ''));
-						gl.uniform1f(opt('uNorthSouth'), form.flipNorthSouth ? -1 : 1);
-						gl.uniform1f(opt('uCoastShift'), (form.coastOffset ?? 0) / form.coastWidth);
-						gl.uniform4fv(opt('uMacroAxes'), axes[i].macro);
-						gl.uniform4fv(opt('uDetailCoast'), [...axes[i].rotation,...axes[i].coast]);
-						gl.uniform1f(opt('uDetailShape'), form.detailShape);
-						gl.uniform2f(opt('uGully'), form.gullyDepth, form.gullySpacing);
-					}
+						const field = name => loc(r.join || r.grid ? name + 'Set[' + i + ']' : name);
 
-					if(origins)
+						if(axes)
+						{
+
+							const opt = name => loc(name + 'Set' + (r.join || r.grid ? '[' + i + ']' : ''));
+							gl.uniform1f(opt('uNorthSouth'), form.flipNorthSouth ? -1 : 1);
+							gl.uniform1f(opt('uCoastShift'), (form.coastOffset ?? 0) / form.coastWidth);
+							gl.uniform4fv(opt('uMacroAxes'), axes[i].macro);
+							gl.uniform4fv(opt('uDetailCoast'), [...axes[i].rotation,...axes[i].coast]);
+							gl.uniform1f(opt('uDetailShape'), form.detailShape);
+							gl.uniform2f(opt('uGully'), form.gullyDepth, form.gullySpacing);
+						}
+
+						if(origins)
 					gl.uniform3f(loc('uFormOrigin[' + i + ']'), ...origins[i], r.waterLevel-form.waterLevel);
 
-					for(const [name,keys] of Object.entries({
-						uShape: ['baseBias','rolling','directionalRise','ridgeHeight']
-						, uProfile: ['ridgeRoundness','wallHeight','floorWidth','wallWidth']
-						, uField: ['heightScale','baseFrequency','warpAmplitude','warpFrequency']
-						, uRock: ['secondary','terraceSpacing','terraceStrength','bedding']
-						, uDetail: ['detailAmplitude','persistence','lacunarity','damping']
-					}))
+						for(const [name,keys] of Object.entries({
+							uShape: ['baseBias','rolling','directionalRise','ridgeHeight']
+							, uProfile: ['ridgeRoundness','wallHeight','floorWidth','wallWidth']
+							, uField: ['heightScale','baseFrequency','warpAmplitude','warpFrequency']
+							, uRock: ['secondary','terraceSpacing','terraceStrength','bedding']
+							, uDetail: ['detailAmplitude','persistence','lacunarity','damping']
+						}))
 						gl.uniform4fv(field(name), keys.map(k => form[k]));
 
-					gl.uniform2f(
-						field('uFieldResidual')
-						, form.baseFrequency -Math.fround(form.baseFrequency)
-						, form.warpFrequency-Math.fround(form.warpFrequency)
-					);
+						gl.uniform2f(
+							field('uFieldResidual')
+							, form.baseFrequency -Math.fround(form.baseFrequency)
+							, form.warpFrequency-Math.fround(form.warpFrequency)
+						);
 
-					const x = Math.floor(form.noiseOffsetX), z = Math.floor(form.noiseOffsetZ);
-					gl.uniform4f(field('uNoiseOffset'), x, z, form.noiseOffsetX-x, form.noiseOffsetZ-z);
-					const erosion = 22*form.baseFrequency;
-					gl.uniform2f(field('uErosion'), erosion, erosion-Math.fround(erosion));
-					gl.uniform1f(field('uSlopeScale'), form.slopeScale);
+						const x = Math.floor(form.noiseOffsetX), z = Math.floor(form.noiseOffsetZ);
+						gl.uniform4f(field('uNoiseOffset'), x, z, form.noiseOffsetX-x, form.noiseOffsetZ-z);
+						const erosion = 22*form.baseFrequency;
+						gl.uniform2f(field('uErosion'), erosion, erosion-Math.fround(erosion));
+						gl.uniform1f(field('uSlopeScale'), form.slopeScale);
 
-					gl.uniform1i(field('uOctaves'), form.detailOctaves);
-				}
+						gl.uniform1i(field('uOctaves'), form.detailOctaves);
+					}
 
-				let error = 0, worst;
+					let error = 0, worst;
 
-				for(const [x,z,reference,inkRow] of samples)
-				{
-					gl.uniform2i(loc('uOriginCell'), x, z);
-					gl.drawArrays(gl.TRIANGLES, 0, 3);
-					const bytes = new Uint8Array(128);
-					gl.readBuffer(gl.COLOR_ATTACHMENT0);
-
-					gl.readPixels(0, 0, 32, 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-
-					const values = new Float32Array(bytes.buffer);
-
-					reference.forEach((h, i) => {
-						if(!Number.isFinite(values[i])) throw Error('Nonfinite elevation');
-
-						if(Math.abs(h-values[i])>error)
-						{
-							error = Math.abs(h-values[i]);
-							worst = [x+i,z,h,values[i]];
-						}});
-
-					if(inkRow)
+					for(const [x,z,reference,inkRow] of samples)
 					{
-						gl.readBuffer(gl.COLOR_ATTACHMENT1);
+						gl.uniform2i(loc('uOriginCell'), x, z);
+						gl.drawArrays(gl.TRIANGLES, 0, 3);
+						const bytes = new Uint8Array(128);
+						gl.readBuffer(gl.COLOR_ATTACHMENT0);
+
 						gl.readPixels(0, 0, 32, 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-						const expected = Uint8Array.from(atob(inkRow), c => c.charCodeAt(0));
 
-						for(let i = 0; i < 128; i += 4)
+						const values = new Float32Array(bytes.buffer);
+
+						reference.forEach((h, i) => {
+							if(!Number.isFinite(values[i])) throw Error('Nonfinite elevation');
+
+							if(Math.abs(h-values[i])>error)
+							{
+								error = Math.abs(h-values[i]);
+								worst = [x+i,z,h,values[i]];
+							}});
+
+						if(inkRow)
 						{
-							if(bytes[i] !== expected[i]) throw Error('Material differs at ' + [x+i/4,z]);
+							gl.readBuffer(gl.COLOR_ATTACHMENT1);
+							gl.readPixels(0, 0, 32, 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+							const expected = Uint8Array.from(atob(inkRow), c => c.charCodeAt(0));
 
-							const mark = row => (row[i+1]<<16)|(row[i+2]<<8)|row[i+3];
-							const gpu = mark(bytes), php = mark(expected);
-							const phase = Math.abs((gpu&1023)-(php&1023));
+							for(let i = 0; i < 128; i += 4)
+							{
+								if(bytes[i] !== expected[i]) throw Error('Material differs at ' + [x+i/4,z]);
 
-							if(Boolean(gpu)!==Boolean(php) || ((gpu^php)&3072)!==0 || Math.abs((gpu>>12)-(php>>12))>1
+								const mark = row => (row[i+1]<<16)|(row[i+2]<<8)|row[i+3];
+								const gpu = mark(bytes), php = mark(expected);
+								const phase = Math.abs((gpu&1023)-(php&1023));
+
+								if(Boolean(gpu)!==Boolean(php) || ((gpu^php)&3072)!==0
+									|| Math.abs((gpu>>12)-(php>>12))>1
 								|| Math.min(phase, 1024-phase)>1
-							)
+								)
 								throw Error('Road marking differs at ' + [x+i/4,z,gpu,php]);
+							}
 						}
 					}
-				}
 
-				return [r.seed,r.preset,r.version,error,worst];
-			});
-		}, {
-			cases: cases.filter(c => (c.recipe.grid ? 'grid' : c.recipe.join ? 'join' : 'solo')===placement && Boolean(c.axes)===advanced)
-			, vert: source('shadows.vert')
-			, frag: source('elevation.frag').replace(
-				'#version 300 es'
-				, '#version 300 es' + (placement !== 'solo'
-					? '\n#define JOINED_TERRAIN'
-					: ''
-				) + (placement === 'grid' ? '\n#define GRID_TERRAIN' : '') + (advanced
-					? '\n#define FLIP_NS\n#define FORM_AXES\n#define COAST_PROFILE\n#define DETAIL_SHAPE\n#define GULLY_CUT' + (placement !== 'solo' ? '' : '\n#define COAST_SURROUND')
-					: ''
+					return [r.seed,r.preset,r.version,error,worst];
+				});
+			}, {
+				cases: cases.filter(
+					c => (c.recipe.grid ? 'grid' : c.recipe.join ? 'join' : 'solo')===placement
+						&& Boolean(c.axes)===advanced
 				)
-			)
-		});
+				, vert: source('shadows.vert')
+				, frag: source('elevation.frag').replace(
+					'#version 300 es'
+					, '#version 300 es' + (placement !== 'solo'
+						? '\n#define JOINED_TERRAIN'
+						: ''
+					) + (placement === 'grid' ? '\n#define GRID_TERRAIN' : '') + (advanced
+						? '\n#define FLIP_NS\n#define FORM_AXES\n#define COAST_PROFILE\n#define DETAIL_SHAPE\n#define GULLY_CUT' + (placement !== 'solo' ? '' : '\n#define COAST_SURROUND')
+						: ''
+					)
+				)
+			}
+			);
 
-		assert.ok(errors.every(e => e[3]<=.005), JSON.stringify(errors));
+			assert.ok(errors.every(e => e[3]<=.005), JSON.stringify(errors));
+		}
+		finally
+		{
+			await browser.close();
+		}
 	}
-	finally
-	{
-		await browser.close();
-	}
-}
 );
 
 test('surface color patterns are distinct, masked, and anchored to world coordinates', async() => {
@@ -570,8 +591,19 @@ test(
 				gl.activeTexture(gl.TEXTURE3);
 				gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
 				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-				gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 16, 4, 0, gl.RED, gl.UNSIGNED_BYTE,
-					Uint8Array.from({length:64}, (_,i) => (i%16 < 8) === (i < 32) ? 3 : 0));
+
+				gl.texImage2D(
+					gl.TEXTURE_2D
+					, 0
+					, gl.R8
+					, 16
+					, 4
+					, 0
+					, gl.RED
+					, gl.UNSIGNED_BYTE
+					, Uint8Array.from({length: 64}, (_, i) => (i%16 < 8) === (i < 32) ? 3 : 0)
+				);
+
 				gl.uniform1i(loc('uRoadDiagonals'), 3);
 				gl.uniform2i(loc('uDiagonalOrigin'), -8, -2);
 				let pad = 0, oriented = false;
@@ -590,7 +622,13 @@ test(
 					gl.uniform1f(loc('uRoadsidePad'), hasParent ? pad : 0);
 					gl.uniform2i(loc('uRingMax'), minX+span, minZ+span);
 					gl.uniform1i(loc('uSpan'), hasParent ? span-2*pad : span);
-					gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, oriented ? 4 : 2*(span+1), oriented ? span*span : span);
+
+					gl.drawArraysInstanced(
+						gl.TRIANGLE_STRIP
+						, 0
+						, oriented ? 4 : 2*(span+1)
+						, oriented ? span*span : span
+					);
 				}
 
 				function capture(fineX, fineZ)

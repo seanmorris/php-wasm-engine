@@ -120,6 +120,7 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 
 			const parameters = linked => {
 				gl.useProgram(linked);
+				gl.uniform4f(gl.getUniformLocation(linked, 'uMaterialOrigin'), 0, 0, 0, 1);
 
 				for(const [key, value] of Object.entries(data.uniforms))
 				{
@@ -1329,6 +1330,8 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 				});
 			};
 
+			// A transverse pixel covers less than a tenth of the stripe. Retain that signal in RGBA8.
+			gl.uniform1f(iceLoc('uExposure'), 8);
 			const dashPixels = {
 				near: dashSweep(.2, .1)
 				, cycle: dashSweep(6.096, .1)
@@ -1337,6 +1340,8 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 				, beside: dashSweep(12, .8, .65)
 				, across: dashSweep(.2, 6.096)
 			};
+
+			gl.uniform1f(iceLoc('uExposure'), data.uniforms.exposure);
 
 			// A lamp beyond its matte range isolates the return from the paint itself.
 			gl.uniform2f(iceLoc('uPixelSpan'), .1, .1);
@@ -1677,6 +1682,7 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 			gl.useProgram(stars);
 			gl.uniform1f(gl.getUniformLocation(stars, 'uPixelScale'), 1);
 			gl.uniform1f(gl.getUniformLocation(stars, 'uStarGain'), 1);
+			gl.uniform1f(gl.getUniformLocation(stars, 'uGeographicSign'), 1);
 			gl.uniform1f(gl.getUniformLocation(stars, 'uExposure'), 1);
 			gl.enable(gl.BLEND);
 			gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
@@ -2023,22 +2029,41 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 			gl.bindTexture(gl.TEXTURE_2D, samples);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-			const upload = taps => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, 2, 2, 0,
-				gl.RGBA_INTEGER, gl.UNSIGNED_INT, Uint32Array.from(taps.flat()));
+
+			const upload = taps => gl.texImage2D(
+				gl.TEXTURE_2D
+				, 0
+				, gl.RGBA32UI
+				, 2
+				, 2
+				, 0
+				, gl.RGBA_INTEGER
+				, gl.UNSIGNED_INT
+				, Uint32Array.from(taps.flat())
+			);
+
 			const depth = distance => Math.round(Math.log2(1+distance)*65535/17);
 			const red = [723, 0x8080 | (depth(1)<<16), 255 | (32<<8) | (17<<16), 1];
 			const blue = [723<<20, 0x8080 | (depth(20)<<16), 255, 1];
 			upload([red,blue,red,blue]);
 			const edge = pixel();
+
 			if(edge[0]<250 || edge[1]!==0 || edge[2]!==0)
 				throw Error('Different depths bled across a silhouette: ' + edge);
+
 			gl.uniform1i(gl.getUniformLocation(resolve, 'inspectFinish'), 1);
+
 			if(String(pixel())!=='32,17,0') throw Error('Filtering lost the foreground coating');
+
 			gl.uniform1i(gl.getUniformLocation(resolve, 'inspectFinish'), 0);
 			gl.uniform1i(gl.getUniformLocation(resolve, 'uSurfaceFrame'), 2);
+
 			if(String(pixel())!=='0,255,0') throw Error('A previous frame survived the stage change');
+
 			upload(Array(4).fill([blue[0],red[1],255,2]));
+
 			if(pixel()[2]<250) throw Error('A replacement surface still shows the previous pigment');
+
 			gl.deleteTexture(samples);
 
 			const error = gl.getError();
@@ -2093,6 +2118,7 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 		}, {data, shaders});
 
 		const stars = result.starChecks;
+
 		assert.ok(
 			stars.litPixels > 80 && stars.litPixels < 2500 && !stars.belowHorizon
 			, 'stars sparsely cover the visible sky'
@@ -2100,7 +2126,11 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 
 		assert.ok(stars.fade && stars.dayDark, 'stars fade through twilight and vanish by day');
 		assert.ok(stars.twinkle && stars.rewind, 'twinkle varies with simulation time and reproduces when rewound');
-		assert.ok(stars.sunTurn && stars.turned && stars.stable, 'stars follow the sun and return to the same sky pose');
+
+		assert.ok(
+			stars.sunTurn && stars.turned && stars.stable
+			, 'stars follow the sun and return to the same sky pose'
+		);
 
 		assert.equal(result.junctionInk, 0, 'A center dash cannot spill sideways across the junction');
 

@@ -38,7 +38,12 @@ foreach([
 	, 'GL_FRAMEBUFFER_COMPLETE'
 	, 'GL_SCISSOR_TEST', 'GL_DITHER'
 	, 'GL_LINEAR', 'GL_LINEAR_MIPMAP_LINEAR'
-	, 'GL_TRIANGLE_STRIP', 'GL_TEXTURE_BINDING_2D', 'GL_RG8', 'GL_RG', 'GL_REPEAT', 'GL_ONE_MINUS_DST_COLOR'
+	, 'GL_TRIANGLE_STRIP'
+	, 'GL_TEXTURE_BINDING_2D'
+	, 'GL_RG8'
+	, 'GL_RG'
+	, 'GL_REPEAT'
+	, 'GL_ONE_MINUS_DST_COLOR'
 	, 'GL_R8'
 ] as $i => $name) if(!defined($name)) define($name, $i + 1);
 $GLOBALS['terrainGl'] = [
@@ -2098,19 +2103,26 @@ $replayOptics = new \TerrainPhonics\SkyOptics;
 $tableUnit = \TerrainPhonics\SkyOptics::TABLE_UNIT;
 $galaxyUnit = \TerrainPhonics\SkyOptics::GALAXY_UNIT;
 $bindings = [];
+
 foreach([$optics, $replayOptics] as $sky)
 {
 	$sky->prepare($camera, 800, 600, [0., 1., 0.], true, true);
 	$sky->bind($skyProgram, [1., 1., 1.], 1.);
 	$bindings[] = [$GLOBALS['textureUnits'][$tableUnit], $GLOBALS['textureUnits'][$galaxyUnit]];
 }
+
 renderCheck($bindings[0] !== $bindings[1], 'Replay allocates independent sky tables and galaxy textures');
 $replayOptics->close();
 $optics->bind($skyProgram, [1., 1., 1.], 1.);
-renderCheck([$GLOBALS['textureUnits'][$tableUnit], $GLOBALS['textureUnits'][$galaxyUnit]] === $bindings[0],
-	'Returning to the live sky restores its textures even when its uniforms are unchanged');
+
+renderCheck(
+	[$GLOBALS['textureUnits'][$tableUnit], $GLOBALS['textureUnits'][$galaxyUnit]] === $bindings[0]
+	, 'Returning to the live sky restores its textures even when its uniforms are unchanged'
+);
+
 $rainWeather = new \TerrainPhonics\Weather;
 $skyWeather = new \TerrainPhonics\WeatherRenderer;
+
 $sampleOptics = static function(
 	string $effect
 	, array $edit
@@ -2121,45 +2133,74 @@ $sampleOptics = static function(
 	$eye->yaw = $yaw;
 	$eye->pitch = $pitch;
 	$sun = [0., .2, ($effect === 'bow' ? 1. : -1.) * sqrt(.96)];
-	$rainWeather->edit($edit + ['coverage'=>55., 'kind'=>'rain', 'intensity'=>100., 'sunRays'=>100.], 1.);
+	$rainWeather->edit($edit + ['coverage' => 55., 'kind' => 'rain', 'intensity' => 100., 'sunRays' => 100.], 1.);
 	$skyWeather->prepare($rainWeather, 1., 0., .2);
 	$optics->prepare($eye, 800, 600, $sun, false, false, $rainWeather->controls(), $skyWeather);
+
 	return renderGet($optics, $effect);
 };
-renderCheck($sampleOptics('bow', ['intensity'=>.001])[0] < .00001 && $sampleOptics('bow', ['coverage'=>97.999])[0] < .00001
-	&& $sampleOptics('bow', [])[0] > .5, 'A rainbow fades through drizzle and the last gaps in an overcast sky');
+
+renderCheck($sampleOptics('bow', [
+	'intensity' => .001
+])[0] < .00001 && $sampleOptics('bow', [
+	'coverage' => 97.999
+])[0] < .00001
+	&& $sampleOptics('bow', [])[0] > .5, 'A rainbow fades through drizzle and the last gaps in an overcast sky'
+);
+
 $fullRays = $sampleOptics('rays', [])[3];
-$faintRays = $sampleOptics('rays', ['sunRays'=>1.])[3];
-renderCheck(abs($faintRays[3] - .01 * $fullRays[3]) < 1.e-8 && $sampleOptics('rays', ['sunRays'=>0.]) === [],
-	'Shadows fade with the sun ray control before its overlay switches off');
+$faintRays = $sampleOptics('rays', ['sunRays' => 1.])[3];
+
+renderCheck(
+	abs($faintRays[3] - .01 * $fullRays[3]) < 1.e-8 && $sampleOptics('rays', ['sunRays' => 0.]) === []
+	, 'Shadows fade with the sun ray control before its overlay switches off'
+);
+
 // Rays belong to the sky. Looking toward the sun, off to one side of it or above it must plan the very same rays, at
 // the same strength, and only a view that holds none of them plans nothing.
 $ahead = $sampleOptics('rays', []);
-renderCheck($ahead !== [] && $sampleOptics('rays', [], .9) === $ahead && $sampleOptics('rays', [], -.6, .5) === $ahead
-	&& $sampleOptics('rays', [], 1.6) === $ahead, 'Turning the view changes nothing about the rays');
-renderCheck($sampleOptics('rays', [], 2.) === [] && $sampleOptics('rays', ['raySpread'=>250.], 2.) !== [],
-	'Rays are left out only when the whole view is farther from the sun than they reach');
+
+renderCheck(
+	$ahead !== [] && $sampleOptics('rays', [], .9) === $ahead && $sampleOptics('rays', [], -.6, .5) === $ahead
+		&& $sampleOptics('rays', [], 1.6) === $ahead
+	, 'Turning the view changes nothing about the rays'
+);
+
+renderCheck(
+	$sampleOptics('rays', [], 2.) === [] && $sampleOptics('rays', ['raySpread' => 250.], 2.) !== []
+	, 'Rays are left out only when the whole view is farther from the sun than they reach'
+);
+
 $skyWeather->close();
 $optics->close();
 
 $weatherScene->weather = new \TerrainPhonics\Weather;
-$weatherScene->weather->edit(['blowSand'=>75, 'wind'=>20], 1.);
+$weatherScene->weather->edit(['blowSand' => 75, 'wind' => 20], 1.);
 $weatherScene->render($camera, 800, 600, 1.);
-renderCheck($weatherScene->weatherMoving(2., 1.) && !$weatherScene->weatherMoving(1., 1.), 'Airborne sand animates a stationary view and stops with scene time');
+
+renderCheck(
+	$weatherScene->weatherMoving(2., 1.) && !$weatherScene->weatherMoving(1., 1.)
+	, 'Airborne sand animates a stationary view and stops with scene time'
+);
+
 $weatherScene->quality = .5;
 $weatherScene->render($camera, 800, 600, 2.);
 renderCheck(!$weatherScene->weatherMoving(3., 2.), 'Economical detail leaves a dry, cloudless view idle');
 $weatherScene->quality = 1.;
-$weatherScene->weather->edit(['blowSand'=>0], 3.);
-$fogSky->setLayers([['density'=>.8]]);
+$weatherScene->weather->edit(['blowSand' => 0], 3.);
+$fogSky->setLayers([['density' => .8]]);
 $weatherScene->update(0., $camera);
 $weatherScene->render($camera, 800, 600, 100.);
 $banks = renderGet($weatherScene, 'fogBanks');
 renderCheck($weatherScene->weatherMoving(101., 100.), 'Dense drifting banks keep their stationary view animated');
-$weatherScene->weather->edit(['heading'=>245., 'wind'=>0.], 100.);
+$weatherScene->weather->edit(['heading' => 245., 'wind' => 0.], 100.);
 $weatherScene->render($camera, 800, 600, 100.);
-renderCheck(renderGet($weatherScene, 'fogBanks') === $banks && !$weatherScene->weatherMoving(101., 100.),
-	'Changing the wind anchors the bank position and calm air can idle');
+
+renderCheck(
+	renderGet($weatherScene, 'fogBanks') === $banks && !$weatherScene->weatherMoving(101., 100.)
+	, 'Changing the wind anchors the bank position and calm air can idle'
+);
+
 $weatherScene->close();
 
 // Spot lights validate as a whole list, keep the previous list on a failure, and pack twelve floats each.
@@ -2438,8 +2479,12 @@ renderCheck(
  * @return void Leaves the stub's ownership as a real restoration would.
  */
 $spotRestore = static function() use ($spotScene): void {
-	$expired = [...renderGet($spotScene, 'textures'), ...renderGet($spotScene, 'heightTexture'),
-		...renderGet($spotScene, 'moonImage')];
+	$expired = [
+		...renderGet($spotScene, 'textures')
+		, ...renderGet($spotScene, 'heightTexture')
+		, ...renderGet($spotScene, 'moonImage')
+	];
+
 	$spotScene->restore();
 	terrainGlDelete('textures', $expired);
 };
@@ -3066,16 +3111,23 @@ $parent = $GLOBALS['terrainGl']['framebuffer'];
 $samples = new TerrainPhonics\SurfaceSampleBuffer(17, 11);
 $probe = new Phonics\Render\Program('', '');
 $probe->use();
-foreach([1,2] as $stamp) {
+
+foreach([1,2] as $stamp)
+{
 	$samples->begin();
 	$GLOBALS['terrainGlCalls'] = [];
 	$samples->bindFrame($probe);
-	renderCheck($GLOBALS['terrainGlCalls'] === [[$probe->location('uSurfaceFrame'),$stamp]],
-		'Capture and resolve must share a nonzero stamp unique to this frame.');
+
+	renderCheck(
+		$GLOBALS['terrainGlCalls'] === [[$probe->location('uSurfaceFrame'),$stamp]]
+		, 'Capture and resolve must share a nonzero stamp unique to this frame.'
+	);
+
 	unset($GLOBALS['terrainGlCalls']);
 	$samples->end(33, 21);
 	renderCheck($GLOBALS['terrainGl']['framebuffer'] === $parent, 'Material capture restores its parent framebuffer.');
 }
+
 $samples->close();
 $probe->close();
 
@@ -3083,15 +3135,25 @@ $ridge = new Landscape(['preset' => 'mountain', 'worldSize' => 8192, 'spacing' =
 $ridgeScene = new Scene($ridge, new Water, new Atmosphere);
 $eye = new Camera;
 $ridgeScene->update(1 / 60, $eye);
-foreach([[1.,1281,721,641,361], [2.,1281,721,961,541], [.5,1281,721,641,361]] as [$quality,$w,$h,$sw,$sh]) {
+
+foreach([[1.,1281,721,641,361], [2.,1281,721,961,541], [.5,1281,721,641,361]] as [$quality,$w,$h,$sw,$sh])
+{
 	$ridgeScene->quality = $quality;
 	$ridgeScene->render($eye, $w, $h, 0.);
-	renderCheck(renderGet($ridgeScene, 'surfaceSamples')?->fits($sw, $sh)
-		&& renderGet($ridgeScene, 'materialFields') === null, 'Standalone alpine material uses the expected sample grid.');
+
+	renderCheck(
+		renderGet($ridgeScene, 'surfaceSamples')?->fits($sw, $sh) && renderGet($ridgeScene, 'materialFields') === null
+		, 'Standalone alpine material uses the expected sample grid.'
+	);
 }
+
 $ridgeScene->render($eye, 640, 360, 0.);
-renderCheck(renderGet($ridgeScene, 'surfaceSamples') === null,
-	'Small viewports evaluate the alpine material directly.');
+
+renderCheck(
+	renderGet($ridgeScene, 'surfaceSamples') === null
+	, 'Small viewports evaluate the alpine material directly.'
+);
+
 $ridgeScene->close();
 $ridge->close();
 
@@ -3162,9 +3224,9 @@ $driver->close();
 $land->close();
 
 // A journey can prepare a branch, change its mind, restore the context, or edit a candidate before publication.
-$departure = new Landscape(['worldSize'=>8192]);
-$arrival = new Landscape(['preset'=>'canyon','worldSize'=>8192,'spacing'=>2]);
-$arrival->queue(['type'=>'road','width'=>24,'points'=>[[-96,1,-32],[128,2,32]]]);
+$departure = new Landscape(['worldSize' => 8192]);
+$arrival = new Landscape(['preset' => 'canyon','worldSize' => 8192,'spacing' => 2]);
+$arrival->queue(['type' => 'road','width' => 24,'points' => [[-96,1,-32],[128,2,32]]]);
 $arrival->commit();
 $drive = new Scene($departure, new Water, new Atmosphere, useClipmap:true);
 $eye = new Camera;
@@ -3182,71 +3244,138 @@ $stale->next();
 renderCheck(!$stale->valid(), 'A restored context cannot resume the discarded arrival.');
 $work = $drive->prepareArrival($arrival, $eye);
 $turns = 0;
-foreach($work as $_) {
-	renderCheck(renderGet($drive, 'landscape') === $departure, 'The outgoing landscape stays authoritative during preparation.');
+
+foreach($work as $_)
+{
+	renderCheck(
+		renderGet($drive, 'landscape') === $departure
+		, 'The outgoing landscape stays authoritative during preparation.'
+	);
+
 	$turns++;
 }
+
 $clipmap = renderGet($drive, 'arrivalClipmap');
 $hot = $clipmap->stats();
-renderCheck($turns > 8 && $clipmap->preparedFor($arrival) && $hot['roadTextureBytes'] > 0
-	&& $hot['cameraSpacing'] === 2., 'Full road and fine elevation coverage are ready before the handoff.');
+
+renderCheck(
+	$turns > 8 && $clipmap->preparedFor($arrival) && $hot['roadTextureBytes'] > 0 && $hot['cameraSpacing'] === 2.
+	, 'Full road and fine elevation coverage are ready before the handoff.'
+);
+
 $drive->setLandscape($arrival);
-$drive->update(1/60, $eye, [$eye->position[0],$eye->position[2]]);
-renderCheck(renderGet($drive, 'clipmap') === $clipmap && $drive->stats()['heightTexelsWritten'] === $hot['heightTexelsWritten'],
-	'Swapping a ready stage preserves its populated rings without a single redundant elevation texel.');
-foreach($drive->prepareArrival($departure, $eye) as $_) {}
+$drive->update(1 / 60, $eye, [$eye->position[0],$eye->position[2]]);
+
+renderCheck(
+	renderGet($drive, 'clipmap') === $clipmap && $drive->stats()['heightTexelsWritten'] === $hot['heightTexelsWritten']
+	, 'Swapping a ready stage preserves its populated rings without a single redundant elevation texel.'
+);
+
+foreach($drive->prepareArrival($departure, $eye) as $_)
+{
+}
+
 $old = renderGet($drive, 'arrivalClipmap');
-$departure->queue(['type'=>'raise','x'=>0,'z'=>0,'radius'=>8,'amount'=>1]);
+$departure->queue(['type' => 'raise','x' => 0,'z' => 0,'radius' => 8,'amount' => 1]);
 $departure->commit();
 $drive->setLandscape($departure);
-renderCheck(renderGet($drive, 'clipmap') !== $old && renderGet($drive, 'arrivalClipmap') === null,
-	'A committed edit invalidates the staged revision before it can be displayed.');
-$fork = new Landscape(['preset'=>'rolling-prairie','noiseOffsetX'=>14.,'noiseOffsetZ'=>-27.,
-	'join'=>['span'=>16384,'destinations'=>[['preset'=>'canyon']]]]);
-$other = ['preset'=>'limestone','join'=>['span'=>16384,'destinations'=>[['preset'=>'coast']]]];
+
+renderCheck(
+	renderGet($drive, 'clipmap') !== $old && renderGet($drive, 'arrivalClipmap') === null
+	, 'A committed edit invalidates the staged revision before it can be displayed.'
+);
+
+$fork = new Landscape([
+	'preset' => 'rolling-prairie'
+	, 'noiseOffsetX' => 14.
+	, 'noiseOffsetZ' => -27.
+	, 'join' => ['span' => 16384,'destinations' => [['preset' => 'canyon']]]
+]);
+
+$other = ['preset' => 'limestone','join' => ['span' => 16384,'destinations' => [['preset' => 'coast']]]];
 $partial = $drive->prepareFork([$other]);
 $partial->current();
 $partial->next();
 $drive->restore();
 $partial->next();
-renderCheck(!$partial->valid() && !renderGet($drive, 'forkGraphics'), 'Restoring the context retires unfinished fork graphics.');
+
+renderCheck(
+	!$partial->valid() && !renderGet($drive, 'forkGraphics')
+	, 'Restoring the context retires unfinished fork graphics.'
+);
+
 $partial = $drive->prepareFork([$other, $fork->recipe()]);
-while($partial->valid() && !renderGet($drive,'forkGraphics')) $partial->next();
+
+while($partial->valid() && !renderGet($drive, 'forkGraphics')) $partial->next();
 unset($partial);
-renderCheck(!renderGet($drive,'forkGraphics'), 'Cancelling a fork also releases its already finished arm.');
-foreach($drive->prepareFork([$other, $fork->recipe()]) as $_) {}
+renderCheck(!renderGet($drive, 'forkGraphics'), 'Cancelling a fork also releases its already finished arm.');
+
+foreach($drive->prepareFork([$other, $fork->recipe()]) as $_)
+{
+}
+
 $branches = array_values(renderGet($drive, 'forkGraphics'));
-renderCheck(count($branches) === 2 && renderGet($drive, 'landscape') === $departure
-	&& $branches[1][1]->texelsWritten === 0 && $branches[1][0]->stats()['heightTexelsWritten'] === 4,
-	'Both fork arms own resources. Only four elevation probe texels were drawn before choosing a camera.');
-$fork->queue(['type'=>'road','width'=>24,'points'=>[[-96,1,-32],[128,2,32]]]);
+
+renderCheck(
+	count($branches) === 2 && renderGet($drive, 'landscape') === $departure && $branches[1][1]->texelsWritten === 0
+		&& $branches[1][0]->stats()['heightTexelsWritten'] === 4
+	, 'Both fork arms own resources. Only four elevation probe texels were drawn before choosing a camera.'
+);
+
+$fork->queue(['type' => 'road','width' => 24,'points' => [[-96,1,-32],[128,2,32]]]);
 $fork->commit();
 $links = $GLOBALS['terrainProgramCreations'];
-foreach($drive->prepareArrival($fork, $eye) as $_) {}
-renderCheck(renderGet($drive,'arrivalClipmap') === $branches[1][0] && renderGet($drive,'arrivalFields') === $branches[1][1]
-	&& count(renderGet($drive,'forkGraphics')) === 1 && $GLOBALS['terrainProgramCreations'] === $links
-	&& $branches[1][0]->stats()['roadTextureBytes'] > 0,
-	'The second arm prepares edited terrain at the actual eye without compiling another program.');
-foreach($drive->prepareFork([]) as $_) {}
-renderCheck(!renderGet($drive,'forkGraphics') && renderGet($drive,'arrivalClipmap') === $branches[1][0],
-	'Releasing the unused arm preserves the incoming clipmap.');
+
+foreach($drive->prepareArrival($fork, $eye) as $_)
+{
+}
+
+renderCheck(
+	renderGet($drive, 'arrivalClipmap') === $branches[1][0] && renderGet($drive, 'arrivalFields') === $branches[1][1]
+		&& count(renderGet($drive, 'forkGraphics')) === 1 && $GLOBALS['terrainProgramCreations'] === $links
+		&& $branches[1][0]->stats()['roadTextureBytes'] > 0
+	, 'The second arm prepares edited terrain at the actual eye without compiling another program.'
+);
+
+foreach($drive->prepareFork([]) as $_)
+{
+}
+
+renderCheck(
+	!renderGet($drive, 'forkGraphics') && renderGet($drive, 'arrivalClipmap') === $branches[1][0]
+	, 'Releasing the unused arm preserves the incoming clipmap.'
+);
+
 $fields = renderGet($drive, 'arrivalFields');
 $written = $fields->texelsWritten;
 $drive->setLandscape($fork);
-$drive->update(1/60, $eye);
+$drive->update(1 / 60, $eye);
 $drive->render($eye, 1280, 720, 0.);
-renderCheck(renderGet($drive, 'materialFields') === $fields && $written > 0 && $fields->texelsWritten === $written,
-	'The first joined draw uses the staged material noise at the actual regional origin.');
+
+renderCheck(
+	renderGet($drive, 'materialFields') === $fields && $written > 0 && $fields->texelsWritten === $written
+	, 'The first joined draw uses the staged material noise at the actual regional origin.'
+);
+
 $drive->render($eye, 640, 360, 0.);
 $programs = $GLOBALS['terrainProgramCreations'];
 $drive->drawChart([0.,0.], 0., false, 640, 360, [0.,0.,1.]);
-renderCheck(!renderGet($drive,'sampleMaterials') && $GLOBALS['terrainProgramCreations'] === $programs,
-	'The minimap keeps the driving viewport shader variant on a small screen.');
+
+renderCheck(
+	!renderGet($drive, 'sampleMaterials') && $GLOBALS['terrainProgramCreations'] === $programs
+	, 'The minimap keeps the driving viewport shader variant on a small screen.'
+);
+
 $diagonal = M_SQRT2 * $fork->recipe()['worldSize'];
-foreach([0., M_PI/4] as $bearing) {
-	renderCheck($drive->drawChart([0.,0.], $bearing, true, 640, 360, [0.,0.,1.], fixedSpan:$diagonal) === $diagonal,
-		'A course spanning the world diagonal fits in the rotating overview even when facing north.');
+
+foreach([0., M_PI / 4] as $bearing)
+{
+	renderCheck(
+		$drive->drawChart([0.,0.], $bearing, true, 640, 360, [0.,0.,1.], fixedSpan:$diagonal) === $diagonal
+		, 'A course spanning the world diagonal fits in the rotating overview even when facing north.'
+	);
 }
+
 $fork->close();
 $drive->close();
 $departure->close();

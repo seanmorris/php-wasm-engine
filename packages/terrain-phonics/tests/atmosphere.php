@@ -118,20 +118,40 @@ $expect(
 );
 
 $solar->setDiskSize(150., 100.);
-$expect(abs($solar->uniforms()['angularRadius'] - .00935 * 1.5) < 1e-12
-	&& $solar->sky([sin(.012),cos(.012),0.])[0] > 1000., 'At the zenith only the base disk size applies.');
+
+$expect(
+	abs($solar->uniforms()['angularRadius'] - .00935 * 1.5) < 1e-12 && $solar->sky([sin(.012),cos(.012),0.])[0] > 1000.
+	, 'At the zenith only the base disk size applies.'
+);
+
 $solar->setSun([1.,0.,0.]);
 $solar->setMoonPhase(Atmosphere::SYNODIC_MONTH / 4.);
-$expect(abs($solar->uniforms()['angularRadius'] - .00935 * 3.) < 1e-12, 'At the horizon the extra size is multiplicative.');
+
+$expect(
+	abs($solar->uniforms()['angularRadius'] - .00935 * 3.) < 1e-12
+	, 'At the horizon the extra size is multiplicative.'
+);
+
 $moon = $solar->moon();
-$expect($moon['direction'][1] > .26 && abs($moon['angularRadius'] - .00935 * 1.5) < 1e-12,
-	'A high moon keeps its own size while the sun is on the horizon.');
+
+$expect(
+	$moon['direction'][1] > .26 && abs($moon['angularRadius'] - .00935 * 1.5) < 1e-12
+	, 'A high moon keeps its own size while the sun is on the horizon.'
+);
+
 $solar->setSun([1.,.1,0.]);
-$expect($solar->uniforms()['angularRadius'] < .00935 * 3. && $solar->uniforms()['angularRadius'] > .00935 * 1.5,
-	'The extra size eases between the horizon and 15 degrees.');
+
+$expect(
+	$solar->uniforms()['angularRadius'] < .00935 * 3. && $solar->uniforms()['angularRadius'] > .00935 * 1.5
+	, 'The extra size eases between the horizon and 15 degrees.'
+);
+
 $solar->setDiskSize(100., 0.);
-$expect($solar->moon()['angularRadius'] === .00935 && $solar->uniforms()['angularRadius'] === .00935,
-	'Neutral settings restore both authored disks.');
+
+$expect(
+	$solar->moon()['angularRadius'] === .00935 && $solar->uniforms()['angularRadius'] === .00935
+	, 'Neutral settings restore both authored disks.'
+);
 
 $mist = ['bottom' => 100.,'top' => 120.,'density' => 5.,'color' => '#ff0000'];
 $upper = ['bottom' => 105.,'top' => 130.,'density' => 2.,'color' => '#0000ff'];
@@ -438,20 +458,26 @@ catch(InvalidArgumentException)
 }
 
 $sky = new Atmosphere;
+
 foreach([0., 5.5, 6., 12., 18., 23.99] as $hour)
 {
 	$angles = Atmosphere::sunAtHour($hour);
-	$a = deg2rad($angles['azimuth']); $e = deg2rad($angles['elevation']);
-	$sun = [sin($a)*cos($e), sin($e), cos($a)*cos($e)];
+	$a = deg2rad($angles['azimuth']);
+	$e = deg2rad($angles['elevation']);
+	$sun = [sin($a) * cos($e), sin($e), cos($a) * cos($e)];
 	$sky->setSun($sun);
 	$expect(abs($sky->solarHour() - $hour) < 1e-9, 'A full day of sun angles round trips to the selected hour');
 	[$x, $y, $z] = $sky->celestialBisector();
-	$expect(abs($x*$x + $y*$y + $z*$z - 1.) < 1e-12, 'Celestial rotation preserves angular distances');
+	$expect(abs($x * $x + $y * $y + $z * $z - 1.) < 1e-12, 'Celestial rotation preserves angular distances');
 	// Reflect the east axis twice and check its projected east component throughout the day.
 	$expect(abs(2. * $x * $x - 1. - cos($hour * M_PI / 12.)) < 1e-10, 'The stellar frame turns once per solar day');
 }
-$expect(Atmosphere::sunAtHour(6.)['azimuth'] === 90. && Atmosphere::sunAtHour(18.)['azimuth'] === 270.,
-	'Sunrise is east and sunset is west');
+
+$expect(
+	Atmosphere::sunAtHour(6.)['azimuth'] === 90. && Atmosphere::sunAtHour(18.)['azimuth'] === 270.
+	, 'Sunrise is east and sunset is west'
+);
+
 $sky->setSun([1.,.04,0.]);
 $expect($sky->starVisibility() === 0., 'Default field waits until sunset');
 $sky->stars = new TerrainPhonics\Starfield(200., 100., 0.);
@@ -467,7 +493,9 @@ $expect(!$sky->starsMoving(10., 9.), 'A daylight view sleeps');
 $sky->setSun([1.,-.25,0.]);
 $strong = new TerrainPhonics\Starfield(100., 300., 0.);
 $refused = false;
+
 try { new TerrainPhonics\Starfield(100., 300.5, 0.); } catch(InvalidArgumentException) { $refused = true; }
+
 $expect($strong->twinkle === 300. && $refused, 'Twinkle runs to 300 percent and no further');
 $sky->stars = new TerrainPhonics\Starfield(0., 0., 6.);
 $starts = [];
@@ -493,16 +521,23 @@ $expect(
 // At a long elapsed time a fractional rate changing on every frame used to run the streak backwards.
 $fullRate = new TerrainPhonics\Starfield(0., 0., 60.);
 $star = $fullRate;
-for($i=0; $i<60; $i++) {
+
+for($i = 0; $i < 60; $i++)
+{
 	$t = 600. + ($i + .25) / 60.;
 	$star = $star->withControls(0., 0., 8.424 - $i * .002, $t);
 	$expect($star->meteor($t) === $fullRate->meteor($t), 'Editing the rate preserves the scheduled flight.');
 	$restored = new TerrainPhonics\Starfield(...$star->snapshot($t));
 	$expect($star->meteor($t) === $restored->meteor($t), 'Seeking restores the same flight and progress.');
 }
+
 $sky->stars = $fullRate->withControls(0., 0., 0., 600.5);
-$expect($sky->stars->meteor(600.5) !== null && $sky->starsMoving(600.99,600.5)
-	&& $sky->stars->meteor(601.5) === null, 'Switching off lets the last streak finish and erase.');
+
+$expect(
+	$sky->stars->meteor(600.5) !== null && $sky->starsMoving(600.99, 600.5) && $sky->stars->meteor(601.5) === null
+	, 'Switching off lets the last streak finish and erase.'
+);
+
 // Past 60 a minute, more lanes fly at once without moving the first lane's flights.
 $shower = new TerrainPhonics\Starfield(0., 0., 300.);
 $busy = new TerrainPhonics\Starfield(0., 0., 150.);
@@ -541,9 +576,10 @@ $expect(
 
 $sky->stars = $shower;
 $expect($sky->starsMoving(1200.5, 1200.49), 'A shower keeps the sky repainting.');
-$rare = new TerrainPhonics\Starfield(0.,0.,.5);
+$rare = new TerrainPhonics\Starfield(0., 0., .5);
 $count = 0;
-for($second=0; $second<60000; $second++) if($rare->meteor($second + .5) !== null) $count++;
+
+for($second = 0; $second < 60000; $second++) if($rare->meteor($second + .5) !== null) $count++;
 $expect(abs($count - 500) < 75, 'Half a meteor per minute produces about 500 streaks in 1000 minutes.');
 
 $sky->stars = new TerrainPhonics\Starfield;
@@ -558,39 +594,67 @@ $live = clone $source;
 $live->setSun([0., .3, 1.]);
 $live->usePreparedOptics($prepared);
 $expected = $source->transmittanceLut(64, 16, 24);
-$expect($steps > 1 && $live->transmittanceLut(64, 16, 24)['bytes'] === $expected['bytes'],
-	'Staged integration yields and produces identical transmission for a moving sun.');
+
+$expect(
+	$steps > 1 && $live->transmittanceLut(64, 16, 24)['bytes'] === $expected['bytes']
+	, 'Staged integration yields and produces identical transmission for a moving sun.'
+);
+
 $live->setHaze(2.8);
 $live->usePreparedOptics($prepared);
 $changed = $live->transmittanceLut(64, 16, 24);
-$expect($changed['generation'] > $expected['generation'] && $changed['bytes'] !== $expected['bytes'],
-	'A haze edit rejects the stale arrival table and preserves the local generation.');
+
+$expect(
+	$changed['generation'] > $expected['generation'] && $changed['bytes'] !== $expected['bytes']
+	, 'A haze edit rejects the stale arrival table and preserves the local generation.'
+);
 
 $sky = new TerrainPhonics\Atmosphere;
+
 $dot = static fn(array $a, array $b): float => $a[0] * $b[0] + $a[1] * $b[1] + $a[2] * $b[2];
+
 $angle = static fn(array $a, array $b): float => rad2deg(acos(max(-1., min(1., $dot($a, $b)))));
 $sky->setSun([0., -.21, 1.]);
 $full = $sky->moon();
-$expect($angle($full['direction'], [0., .21 / sqrt(1.0441), -1. / sqrt(1.0441)]) < 12. && $full['lit'] > .99,
-	'A full moon sits nearly opposite the sun and is fully lit.');
-$expect($full['direction'][1] > .1 && $sky->moonlight() > .998,
-	'With the sun 12 degrees down a full moon is up and keeps the whole night fill.');
+
+$expect(
+	$angle($full['direction'], [0., .21 / sqrt(1.0441), -1. / sqrt(1.0441)]) < 12. && $full['lit'] > .99
+	, 'A full moon sits nearly opposite the sun and is fully lit.'
+);
+
+$expect(
+	$full['direction'][1] > .1 && $sky->moonlight() > .998
+	, 'With the sun 12 degrees down a full moon is up and keeps the whole night fill.'
+);
+
 $sky->setMoonPhase(0.);
 $new = $sky->moon();
-$expect($angle($new['direction'], [0., -.21 / sqrt(1.0441), 1. / sqrt(1.0441)]) > 4.9 && $new['lit'] < .002,
-	'A new moon passes beside the sun, never over it, and is dark.');
+
+$expect(
+	$angle($new['direction'], [0., -.21 / sqrt(1.0441), 1. / sqrt(1.0441)]) > 4.9 && $new['lit'] < .002
+	, 'A new moon passes beside the sun, never over it, and is dark.'
+);
+
 $expect(abs($sky->moonlight() - .35) < 1e-9, 'A new moon leaves 35% of the night fill.');
 $sky->setMoonPhase(TerrainPhonics\Atmosphere::SYNODIC_MONTH / 4);
 $quarter = $sky->moon();
 $expect(abs($quarter['lit'] - .5) < .05, 'At first quarter about half the disc is lit.');
 $frame = $quarter['direction'];
-$expect(abs($dot($quarter['up'], $frame)) < 1e-9 && abs($dot($quarter['right'], $frame)) < 1e-9
-	&& abs($dot($quarter['up'], $quarter['right'])) < 1e-9, 'The disc axes lie across the line of sight.');
+
+$expect(
+	abs($dot($quarter['up'], $frame)) < 1e-9 && abs($dot($quarter['right'], $frame)) < 1e-9 && abs(
+		$dot($quarter['up'], $quarter['right'])
+	) < 1e-9
+	, 'The disc axes lie across the line of sight.'
+);
+
 $sky->setSun([0., sin(.9599311), -cos(.9599311)]);
 $atPole = $sky->moon();
 $expect(abs($dot($atPole['up'], $atPole['direction'])) < 1e-9, 'A moon at the pole still has disc axes.');
 $refused = false;
+
 try { $sky->setMoonPhase(30.); } catch(InvalidArgumentException) { $refused = true; }
+
 $expect($refused, 'A phase past one synodic month is refused.');
 
 // A road can use the opposite map bearing while authored time and the lunar phase stay geographic.

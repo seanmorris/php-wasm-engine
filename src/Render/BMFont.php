@@ -56,6 +56,7 @@ final class BMFont
 	public static function parse(string $bytes): array
 	{
 		if(str_starts_with($bytes, "\xEF\xBB\xBF")) $bytes = substr($bytes, 3);
+
 		$start = ltrim($bytes);
 		$font = match(true)
 		{
@@ -309,6 +310,7 @@ final class BMFont
 	 */
 	private static function section(array &$font, string $tag, array $fields): void
 	{
+
 		/**
 		 * Read a whole-number field.
 		 *

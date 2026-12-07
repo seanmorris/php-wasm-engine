@@ -372,54 +372,89 @@ foreach([false,true] as $flip)
 foreach([0., 37.] as $angle)
 foreach([false,true] as $flip)
 {
-	$recipe = new Recipe(['flipNorthSouth' => $flip, 'worldSize' => 8192, 'coastBearing' => $angle, 'coastOffset' => 512.,
-		'heightScale' => 0., 'detailAmplitude' => 0., 'coastWidth' => 1800.] + Recipe::showcase('coast'));
+	$recipe = new Recipe([
+		'flipNorthSouth' => $flip
+		, 'worldSize' => 8192
+		, 'coastBearing' => $angle
+		, 'coastOffset' => 512.
+		, 'heightScale' => 0.
+		, 'detailAmplitude' => 0.
+		, 'coastWidth' => 1800.
+	] + Recipe::showcase('coast'));
+
 	$r = $recipe->values();
 	$noise = new Noise($r['seed']);
 	$a = deg2rad($angle + $r['domainRotation']);
 	$samples = [];
+
 	$smooth = static function(float $fraction): float {
 		$t = max(0., min(1., $fraction));
-		return $t*$t*(3.-2.*$t);
+
+		return $t * $t * (3. - 2. * $t);
 	};
+
 	foreach([-64000,-7000,-5120,-4112,0,4080,5120,7000,64000] as $x)
-	foreach([-7000,-5120,-4096,0,512,4096,5120,7000] as $z) {
+	foreach([-7000,-5120,-4096,0,512,4096,5120,7000] as $z)
+	{
 		$row = [];
-		for($i=0; $i<32; $i++) {
-			$at=$x+$i;
-			$edgeX=$smooth((abs($at)-4096.)/$r['transitionWidth']);
-			$edgeZ=$smooth((abs($z)-4096.)/$r['transitionWidth']);
-			$localZ=$flip ? -$z : $z;
-			$b=$noise->sample(31.+.0005*$at,7.+.0005*$localZ)[0];
-			$inland=($at*cos($a)+$localZ*sin($a)-512.)/1800.+.45*$b;
-			$ocean=$smooth((-$inland-.15)/1.05);
-			$land=$smooth(($inland-.15)/1.05);
-			$row[]=(1.-(1.-$edgeX)*(1.-$edgeZ))*(($land*(16.+8.*$b)) - $ocean*(100.+45.*abs($b)));
+
+		for($i = 0; $i < 32; $i++)
+		{
+			$at = $x + $i;
+			$edgeX = $smooth((abs($at) - 4096.) / $r['transitionWidth']);
+			$edgeZ = $smooth((abs($z) - 4096.) / $r['transitionWidth']);
+			$localZ = $flip ? -$z : $z;
+			$b = $noise->sample(31. + .0005 * $at, 7. + .0005 * $localZ)[0];
+			$inland = ($at * cos($a) + $localZ * sin($a) - 512.) / 1800. + .45 * $b;
+			$ocean = $smooth((-$inland - .15) / 1.05);
+			$land = $smooth(($inland - .15) / 1.05);
+			$coast = ($land * (16. + 8. * $b)) - $ocean * (100. + 45. * abs($b));
+			$row[] = (1. - (1. - $edgeX) * (1. - $edgeZ)) * $coast;
 		}
-		$samples[]=[$x,$z,$row];
+
+		$samples[] = [$x,$z,$row];
 	}
-	$cases[]=['recipe'=>$r,'perm'=>$noise->permutation(),'axes'=>[Recipe::axes($r)],'samples'=>$samples];
+
+	$cases[] = ['recipe' => $r,'perm' => $noise->permutation(),'axes' => [Recipe::axes($r)],'samples' => $samples];
 }
 
 // A full seven-cell palette leaves two holes. Probe tile centers, straight seams, corners and empty cells.
 $tiles = [];
-foreach(['rolling-prairie','heather-moor','canyon','arctic-meltwater','mountain','coast','high-desert-steppe'] as $i => $name)
-	$tiles[] = ['col' => $i % 3,'row' => intdiv($i, 3),'recipe' => ['flipNorthSouth' => $i % 2 === 1] + Recipe::showcase($name)];
+
+foreach(['rolling-prairie','heather-moor','canyon','arctic-meltwater','mountain','coast','high-desert-steppe'] as $i =>
+	$name
+)
+$tiles[] = [
+	'col' => $i % 3
+	, 'row' => intdiv($i, 3)
+	, 'recipe' => ['flipNorthSouth' => $i % 2 === 1] + Recipe::showcase($name)
+];
 $grid = new TerrainPhonics\TerrainGrid(['grid' => ['span' => 2048,'tiles' => $tiles]]);
 $r = $grid->values();
 $perm = $axes = $samples = [];
-foreach($r['grid']['tiles'] as $tile) {
+
+foreach($r['grid']['tiles'] as $tile)
+{
 	$form = $tile['recipe'];
 	array_push($perm, ...(new Noise($form['seed']))->permutation());
 	$axes[] = Recipe::axes($form);
 }
+
 foreach([-2048,-1025,-960,0,1023,2048] as $x)
-foreach([-2048,-1024,0,1024,2048] as $z) {
+foreach([-2048,-1024,0,1024,2048] as $z)
+{
 	$row = [];
+
 	for($i = 0; $i < 32; $i++) $row[] = $grid->height($x + $i, $z);
 	$samples[] = [$x,$z,$row];
 }
-$cases[] = ['recipe' => $r,'perm' => $perm,'axes' => $axes,'samples' => $samples,
-	'origins' => TerrainPhonics\TerrainGrid::origins($r['grid'])];
+
+$cases[] = [
+	'recipe' => $r
+	, 'perm' => $perm
+	, 'axes' => $axes
+	, 'samples' => $samples
+	, 'origins' => TerrainPhonics\TerrainGrid::origins($r['grid'])
+];
 
 echo json_encode($cases, JSON_THROW_ON_ERROR);
