@@ -290,7 +290,7 @@
     "shaders/aurora-steps.frag": "sha256-solPzh9DLesKSM0J1uhHA8Qyo7MWwpINdQP2ChBFdTE=",
     "shaders/aurora.frag": "sha256-a2VFEEPMTPn817DM+qxdfh4Wi7uZUyGn3/L050KRaMM=",
     "shaders/aurora.vert": "sha256-GaEtEHeGerHfGVQKiBaWvz/SIN9eUPnu6YeodIUzTyI=",
-    "shaders/blowing.glsl": "sha256-G7tBfHWKmtnq6TxofilNmn/3nHDBZPcNhUt4IyDuKX4=",
+    "shaders/blowing.glsl": "sha256-R5RxzZ3mTZ1KmqMY6OFEoNSz45n1hVDSlb96LH7pzmY=",
     "shaders/chart.frag": "sha256-zT6Io1AH5RJ4nQcgRApRoTZPW/XRyvYakWGdPjf4KCU=",
     "shaders/clip-grid.glsl": "sha256-7beBPGtTb0ixvoEM0DHDJ/y2uh3VRYnqBteEFXuB/+E=",
     "shaders/clouds.frag": "sha256-b+FQB6AvLpJuwbut1f52NHijnOjHAxyTyJ23HWSszBU=",
