@@ -173,20 +173,20 @@ namespace
 	$expect($cache->stats()['aerialGeneration'] === 2, 'camera altitude also rebuilds eye aerial perspective');
 	$expect($cache->stats()['altitudes'] === [10.5,0.0], 'reported altitudes match the rendered heights');
 	$cache->update(10.3, 99, 2);
-	$expect($cache->stats()['generations'] === [2,2], 'water level only rebuilds the reflected sky map');
+	$expect($cache->stats()['generations'] === [3,2], 'water level moves the visible horizon in both sky maps');
 	$expect($cache->stats()['aerialGeneration'] === 2, 'water level preserves the eye aerial atlas');
 	$model->setSun([1,.1,0]);
 	$cache->update(10.3, 99, 2);
-	$expect($cache->stats()['generations'] === [3,3], 'sun motion rebuilds both lighting maps');
+	$expect($cache->stats()['generations'] === [4,3], 'sun motion rebuilds both lighting maps');
 	$model->setHaze(2);
 	$model->transmittanceLut(8, 4, 8);
 	$cache->update(10.3, 99, 2);
-	$expect($cache->stats()['generations'] === [4,4], 'new scattering parameters rebuild both maps');
+	$expect($cache->stats()['generations'] === [5,4], 'new scattering parameters rebuild both maps');
 	$cache->restore();
 	$cache->bind($consumer);
 	$expect(!$cache->stats()['ready'] && $uniform('uSkyCacheReady') === 0, 'restoration invalidates lost contents');
 	$cache->update(10.3, 100, 2);
-	$expect($cache->stats()['generations'] === [5,5], 'restored context receives fresh maps');
+	$expect($cache->stats()['generations'] === [6,5], 'restored context receives fresh maps');
 	SkyCalls::$failDraw = true;
 
 	try
@@ -197,12 +197,12 @@ namespace
 	catch(RuntimeException $error)
 	{
 		$expect(SkyCalls::$framebuffer === 73, 'failed integration also restores the caller framebuffer');
-		$expect($cache->stats()['generations'] === [5,5], 'failed integration does not publish an updated cache');
+		$expect($cache->stats()['generations'] === [6,5], 'failed integration does not publish an updated cache');
 	}
 
 	SkyCalls::$failDraw = false;
 	$cache->update(30, 100, 2);
-	$expect($cache->stats()['generations'] === [6,5], 'failed altitude is regenerated on the next explicit update');
+	$expect($cache->stats()['generations'] === [7,5], 'failed altitude is regenerated on the next explicit update');
 	$model->setLayers([['color' => '#ff8844']]);
 	$transmission = $model->transmittanceLut(8, 4, 8)['generation'];
 
@@ -225,6 +225,13 @@ namespace
 		$cache->stats()['altitudes'] === [-302.,-450.] && !$cache->update(-301.8, 100, -450.)
 		, 'The camera and reflected sky retain their own below-sea-level height and reuse a settled cache.'
 	);
+
+	$model->setLayers([]);
+	$model->transmittanceLut(8, 4, 8);
+	$cache->update(-110., 100, -600.);
+	$cache->bind($consumer);
+	$expect($uniform('uSkyCacheAltitudes') === [-110.,-600.] && $uniform('uSkyWaterLevel') === -600.,
+		'clear skies distinguish the camera from the ocean below the atmospheric datum');
 
 	$cache->close();
 	$cache->close();

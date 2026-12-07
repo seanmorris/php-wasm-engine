@@ -214,6 +214,17 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 			texture(0, 64, 16, Uint8Array.from(atob(data.lut), c => c.charCodeAt(0)));
 			const skyCache = program(vertex, integrate(shaders['atmosphere-cache.frag']));
 
+			// A near-horizontal ray from below elevation zero still has daylight between it and a lower ocean.
+			target(2, 256, 128);
+			parameters(skyCache);
+			gl.uniform2f(gl.getUniformLocation(skyCache, 'uSkyCacheSize'), 256, 128);
+			gl.uniform1f(gl.getUniformLocation(skyCache, 'uSkyCacheAltitude'), -110);
+			gl.uniform1f(gl.getUniformLocation(skyCache, 'uSkyWaterLevel'), -600);
+			gl.drawArrays(gl.TRIANGLES, 0, 3);
+			const oceanHorizon = new Uint8Array(4);
+			gl.readPixels(128, 61, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, oceanHorizon);
+			gl.uniform1f(gl.getUniformLocation(skyCache, 'uSkyWaterLevel'), 0);
+
 			for(const [unit, altitude] of [[2, 100], [3, 0]])
 			{
 				target(unit, 256, 128);
@@ -2072,7 +2083,7 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 
 			return {
 				skyResults
-				, twilightError
+				, twilightError, oceanHorizon: Array.from(oceanHorizon)
 				, bandSamples
 				, thinLayerSamples
 				, transitionError
@@ -2403,6 +2414,7 @@ test('terrain WebGL2 caches and analytic water agree with their numeric referenc
 
 		let skyError = 0, aerialError = 0, waterError = 0;
 
+		assert.ok(result.oceanHorizon[3] > 32 && result.oceanHorizon[2] > 0, 'daylight reaches the depressed ocean horizon');
 		assert.ok(result.twilightError<=1, `Twilight sky cache lost ${result.twilightError} display levels`);
 
 		for(const sample of result.skyResults)
